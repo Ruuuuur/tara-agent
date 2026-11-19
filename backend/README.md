@@ -360,3 +360,7 @@ API、进程内 MCP 与远程数据服务使用相同的契约和统一 Trace。
 当前严格筛选后候选比对为零，不解释成生物学缺失；公网生产切换和浏览器展示仍须验收。
 
 公网 MCP 采用独立 `tara_agent.mcp.http:create_app` Streamable HTTP 入口，当前生产显式设置匿名模式（`TARA_MCP_AUTH_MODE=none`）；可选 Bearer 认证、限制、客户端与独立容器部署见根目录 [MCP接入说明.md](../MCP接入说明.md)。无需网站数据库或模型密钥。
+
+## 跨航次样本查询
+
+Tara Oceans 与 Tara Pacific 的目录和样本统计共用离线版本快照。按需配置 `TARA_EXPEDITIONS_DATA_DIR` 或 `TARA_MCP_EXPEDITIONS_DATA_DIR`，启动后的网页 API 和 HTTP MCP 读取同一激活版本。原始来源、入库、隔离启动及 Coral 更新见 [部署说明](../deploy/EXPEDITIONS.md)。

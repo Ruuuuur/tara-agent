@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
     dataset_dir: Path = PROJECT_ROOT / "Tara_4_Core_Datasets"
     processed_data_dir: Path = BACKEND_ROOT / "data" / "processed"
+    expeditions_data_dir: Path | None = None
     matou_data_dir: Path | None = None
     read_jobs_dir: Path | None = None
     data_service_url: str | None = None
@@ -61,6 +62,7 @@ class Settings(BaseSettings):
     @field_validator(
         "dataset_dir",
         "processed_data_dir",
+        "expeditions_data_dir",
         "matou_data_dir",
         "read_jobs_dir",
         "data_service_token_file",
@@ -99,6 +101,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def keep_generated_data_outside_source_data(self) -> "Settings":
+        if self.expeditions_data_dir is not None and self.expeditions_data_dir.is_relative_to(
+            self.dataset_dir
+        ):
+            raise ValueError("expeditions_data_dir must not be inside dataset_dir")
         if self.matou_data_dir is not None and self.matou_data_dir.is_relative_to(self.dataset_dir):
             raise ValueError("matou_data_dir must not be inside dataset_dir")
         try:

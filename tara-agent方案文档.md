@@ -1,5 +1,7 @@
 # Tara Agent 方案文档
 
+> 2026-11-19 跨航次元数据：新增独立网页及只读 HTTP MCP 查询，在隔离环境整合 Oceans 与 Pacific。源表映射、分航次样本和站点计数、筛选排除及版本来源由共享后端服务生成。离线不可变快照经核验后激活，同一流程支持 Coral 持续导入及回退。Coral 真实数据待实际来源验证。首版比较采样覆盖，交付和口径见 deploy/EXPEDITIONS.md。
+
 > 2026-11-12 公网 MCP 匿名接入：按维护者明确要求停用 Bearer 认证，生产显式设定 TARA_MCP_AUTH_MODE=none，不读取或挂载注册表，客户端只需填写 HTTPS /mcp 地址。保持七个核心只读工具、来源、Host/Origin 与 64 KiB 请求限制；匿名请求共用每分钟60次总限额及两个POST并发槽，任意Authorization或转发头均不能绕过。保留显式 Bearer 配置供回退且缺注册表不降级；本条替代此前当前生产必须令牌的描述，网站账号和数据权限不变。
 
 > 2026-11-12 公网 MCP：独立 Streamable HTTP 服务复用已验证工具和数据读取器，首次部署仅开放核心七个工具。逐用户 Bearer 令牌摘要、到期和即时撤销；请求大小、Host/Origin、速率与并发边界，单进程只读容器独立限制资源，不读取网站数据库与模型密钥。无状态接口支持发现、调用、来源目录；当前未实现 OAuth，须选用支持自定义 Authorization 头的客户端。公网部署不改变网站会话和原 stdio 的 MATOU/reads 可选能力；部署验收与回退见 MCP接入说明.md 和 deploy/README.md。

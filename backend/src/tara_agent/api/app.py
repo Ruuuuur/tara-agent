@@ -20,9 +20,11 @@ from tara_agent.api.routes import (
     history_router,
     suggestions_router,
 )
+from tara_agent.api.routes.expeditions import router as expeditions_router
 from tara_agent.api.warmup import warm_up
 from tara_agent.auth import AuthService
 from tara_agent.config import Settings, get_settings
+from tara_agent.data.expeditions import ExpeditionSnapshot
 from tara_agent.data.matou_reader import MatouDataReader
 from tara_agent.data.reader import ProcessedDataError, ProcessedDataReader
 from tara_agent.data_service.client import RemoteToolGateway
@@ -61,6 +63,11 @@ def create_app(
         lifespan=lifespan,
     )
     application.state.settings = runtime_settings
+    application.state.expedition_snapshot = (
+        ExpeditionSnapshot(runtime_settings.expeditions_data_dir)
+        if runtime_settings.expeditions_data_dir is not None
+        else None
+    )
     application.state.startup_warmup_status = "pending"
     application.state.database = runtime_database
     application.state.run_repository = (
@@ -149,6 +156,7 @@ def create_app(
             allow_headers=["*"],
         )
 
+    application.include_router(expeditions_router, prefix=runtime_settings.api_prefix)
     application.include_router(health_router, prefix=runtime_settings.api_prefix)
     application.include_router(auth_router, prefix=runtime_settings.api_prefix)
     application.include_router(chat_router, prefix=runtime_settings.api_prefix)

@@ -69,6 +69,7 @@ Thumbs.db
 !/tara-agent方案文档.md
 !/MCP接入说明.md
 !deploy/README.md
+!deploy/EXPEDITIONS.md
 
 .codex-reference/
 

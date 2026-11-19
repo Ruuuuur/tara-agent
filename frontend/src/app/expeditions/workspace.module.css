@@ -1,0 +1,187 @@
+.workspace {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: clamp(16px, 4vw, 48px);
+  display: grid;
+  gap: 18px;
+}
+
+.header, .sectionHeader, .pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.header h1 {
+  margin: 8px 0 4px;
+}
+
+.header p, .note {
+  color: var(--muted);
+  margin: 8px 0;
+}
+
+.back, .summary a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.panel {
+  min-width: 0;
+  padding: clamp(14px, 3vw, 25px);
+  background: var(--surface, white);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.sectionHeader h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.sectionHeader small {
+  overflow-wrap: anywhere;
+}
+
+.groups, .summaryGrid, .fields, .results {
+  display: grid;
+  gap: 14px;
+}
+
+.groups, .summaryGrid {
+  margin-top: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
+}
+
+.groups fieldset {
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  margin: 0;
+}
+
+.groups legend, .fields label {
+  font-size: .88rem;
+  font-weight: 600;
+}
+
+.options {
+  display: flex;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+}
+
+.options label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pending {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--muted);
+  font-size: .75rem;
+}
+
+.fields {
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  margin: 10px 0;
+}
+
+.fields label {
+  display: grid;
+  gap: 6px;
+}
+
+.fields input {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface, white);
+  color: inherit;
+}
+
+.workspace button:not([class*="language-toggle"]) {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.workspace button.submit {
+  margin-top: 5px;
+  background: var(--accent);
+  color: #fff;
+}
+
+.workspace button:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+.summary {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.summary h3 {
+  margin: 0 0 9px;
+}
+
+.summary dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+}
+
+.summary dd {
+  margin: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary a {
+  overflow-wrap: anywhere;
+}
+
+.tableScroll {
+  overflow: auto;
+  margin-top: 14px;
+}
+
+.tableScroll table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: start;
+}
+
+.tableScroll th, .tableScroll td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.tableScroll th {
+  background: var(--accent-soft);
+}
+
+.pagination {
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.error {
+  color: var(--danger, #9f251c);
+}

@@ -1,5 +1,7 @@
 # Tara Agent
 
+跨航次样本查询的独立部署、数据导入、Tara Coral 更新和验证见 [跨航次数据隔离验收](deploy/EXPEDITIONS.md)。
+
 Tara Agent 面向 Tara Oceans 数据，支持自然语言问答、数据分析、表格与图表展示，以及分析过程查看。
 
 外部 AI 客户端接入现有只读科学工具，见 [MCP 接入说明](MCP接入说明.md)。

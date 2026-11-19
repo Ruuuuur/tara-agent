@@ -14,6 +14,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from tara_agent.data.expeditions import ExpeditionSnapshot
 from tara_agent.data.matou_reader import MatouDataReader
 from tara_agent.data.reader import ProcessedDataReader
 from tara_agent.mcp.server import create_server
@@ -26,6 +27,7 @@ class HTTPSettings(BaseSettings):
     auth_mode: Literal["bearer", "none"] = "bearer"
     token_file: Path | None = None
     processed_data_dir: Path
+    expeditions_data_dir: Path | None = None
     matou_data_dir: Path | None = None
     max_concurrent: int = Field(default=2, ge=1, le=8)
     requests_per_minute: int = Field(default=60, ge=10, le=600)
@@ -146,7 +148,10 @@ def build_app(settings: HTTPSettings, reader: ProcessedDataReader | None = None)
         raise ValueError("TARA_MCP_PUBLIC_URL must be an HTTPS URL ending in /mcp")
     reader = reader or ProcessedDataReader(settings.processed_data_dir)
     matou = MatouDataReader(settings.matou_data_dir) if settings.matou_data_dir else None
-    server = create_server(reader, matou_reader=matou)
+    snapshot = (
+        ExpeditionSnapshot(settings.expeditions_data_dir) if settings.expeditions_data_dir else None
+    )
+    server = create_server(reader, matou_reader=matou, expedition_snapshot=snapshot)
     origin = f"{url.scheme}://{url.host}" + (f":{url.port}" if url.port != 443 else "")
     host = url.host + (f":{url.port}" if url.port != 443 else "")
     app = server.streamable_http_app(

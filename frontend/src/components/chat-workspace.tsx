@@ -295,6 +295,7 @@ export function ChatWorkspace() {
           </div>
           <div className="topbar-actions">
             <AvailableData />
+            <Link className="topbar-trace-link" href="/expeditions">{t("跨航次数据")}</Link>
             <LanguageToggle />
             {currentTraceHref ? (
             <Link

@@ -8,10 +8,12 @@ from tara_agent.analysis import TaraComputeService, TaraQueryService
 from tara_agent.analysis.function_service import MatouFunctionService
 from tara_agent.analysis.read_study import ReadStudyService
 from tara_agent.config import get_settings
+from tara_agent.data.expeditions import ExpeditionSnapshot
 from tara_agent.data.matou_reader import MatouDataReader
 from tara_agent.data.reader import ProcessedDataReader
 from tara_agent.data.research_context import ResearchContext
 from tara_agent.mcp.catalog import register_catalog
+from tara_agent.mcp.expedition_tools import register_expedition_tools
 from tara_agent.mcp.function_tools import register_function_tools
 from tara_agent.mcp.read_tools import register_read_tools
 from tara_agent.mcp.research_tools import register_research_tools
@@ -25,6 +27,7 @@ def create_server(
     matou_reader: MatouDataReader | None = None,
     research: ResearchContext | None = None,
     read_jobs_dir: Path | None = None,
+    expedition_snapshot: ExpeditionSnapshot | None = None,
 ) -> MCPServer:
     """基于一个已校验的处理后数据读取器创建 Tara MCP 服务。"""
 
@@ -67,7 +70,9 @@ def create_server(
         if read_jobs_dir is not None:
             register_read_tools(server, ReadStudyService(read_jobs_dir, matou_reader))
     register_research_tools(server, reader, matou_reader, research)
-    register_catalog(server, reader, matou_reader, research)
+    if expedition_snapshot is not None:
+        register_expedition_tools(server, expedition_snapshot)
+    register_catalog(server, reader, matou_reader, research, expedition_snapshot)
     return server
 
 

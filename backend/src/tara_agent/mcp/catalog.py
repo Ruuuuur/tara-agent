@@ -5,6 +5,7 @@ from pathlib import Path
 
 from mcp.server import MCPServer
 
+from tara_agent.data.expeditions import ExpeditionSnapshot
 from tara_agent.data.matou_reader import MatouDataReader
 from tara_agent.data.reader import ProcessedDataReader
 from tara_agent.data.research_context import ResearchContext
@@ -16,6 +17,7 @@ def register_catalog(
     reader: ProcessedDataReader,
     matou: MatouDataReader | None,
     research: ResearchContext,
+    expedition_snapshot: ExpeditionSnapshot | None = None,
 ) -> None:
     @server.resource(
         CATALOG_URI,
@@ -52,6 +54,8 @@ def register_catalog(
             "matou": None,
             "research": None,
         }
+        if expedition_snapshot is not None:
+            result["expeditions"] = expedition_snapshot.catalog().model_dump(mode="json")
         if matou is not None:
             result["matou"] = {
                 "dataset_version": matou.manifest.dataset_version,
