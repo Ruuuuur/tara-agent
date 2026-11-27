@@ -138,6 +138,7 @@ export function findTables(result: Record<string, unknown>, sources: string[] = 
     });
   }
   const tables: ResultRows[] = [];
+  const expeditionQuery = typeof result.snapshot_id === "string" && Array.isArray(result.summaries);
   const summary = artifactSummary(result, sources);
   const includedKeys = new Set<string>();
   const present = (rows: ResultRows[]) => rows.map((table) => {
@@ -171,8 +172,22 @@ export function findTables(result: Record<string, unknown>, sources: string[] = 
           : key === "points" && "environment_variable" in result ? "环境变量与类群相对丰度对应数据"
             : key === "points" && "summaries" in result ? "MetaG/MetaT 对应功能份额与差值"
               : label;
-      const title = key === "groups" && result.method_version === "community-study-v1" ? "群落相对丰度、Shannon与exp(Shannon)汇总" : tableLabel;
-      tables.push({ key, label: `${role(key)}${title}表`, rows: value, ...summary });
+      const title = expeditionQuery && key === "summaries" ? "分航次采样统计"
+        : expeditionQuery && key === "items" ? "本次返回的样本记录"
+          : key === "groups" && result.method_version === "community-study-v1" ? "群落相对丰度、Shannon与exp(Shannon)汇总" : tableLabel;
+      const rows = expeditionQuery && key === "summaries" ? value.map((row) => {
+        const source = isRecord(row.source) ? row.source : {};
+        const missing = isRecord(row.excluded_missing) ? row.excluded_missing : {};
+        return {
+          expedition: row.expedition, expedition_status: row.status,
+          matched_samples: row.matched_samples, known_stations: row.known_stations,
+          date_from: row.date_from, date_to: row.date_to, excluded_missing_total: missing.total,
+          dataset_version: source.version, reference_url: source.reference_url,
+        };
+      }) : value;
+      const scope = expeditionQuery && key === "items"
+        ? `${summary.scope} · 本页显示 ${rows.length}` : summary.scope;
+      tables.push({ key, label: `${role(key)}${title}表`, rows, ...summary, scope });
       includedKeys.add(key);
     }
   }
@@ -233,6 +248,7 @@ export function findTables(result: Record<string, unknown>, sources: string[] = 
   if (isRecord(result.sample)) {
     tables.push({ key: "sample", label: `${role("sample")}样本采集与环境信息表`, rows: [result.sample], ...summary });
   }
+  if (expeditionQuery) tables.sort((a, b) => Number(b.key === "summaries") - Number(a.key === "summaries"));
   return present(tables);
 }
 
@@ -242,6 +258,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function humanize(value: string): string {
   const labels: Record<string, string> = {
+    expedition: "航次", expedition_status: "数据状态", matched_samples: "匹配样本记录",
+    known_stations: "已知站点", date_from: "最早采样日期", date_to: "最晚采样日期",
+    excluded_missing_total: "因缺失排除的记录", dataset_version: "数据版本", reference_url: "来源链接",
+    station_id: "站点编号", station_kind: "站点类型", event_id: "采样事件编号", date: "采样日期",
+    latitude: "纬度", longitude: "经度", depth_min_m: "最浅深度（米）", depth_max_m: "最深深度（米）",
+    depth_label: "原始深度标签", medium: "样本介质", material_label: "原始介质标签",
     pfam_accession: "Pfam 编号", value_sum: "已提供信号之和",
     fraction_of_observed_taxon_signal: "已提供类群记录内份额",
     function_id: "功能编号", function_name: "功能名称", member_accessions: "所含Pfam",

@@ -7,6 +7,7 @@ from typing import Any
 from tara_agent.agent.models import ToolName
 
 DETAIL_FIELDS_BY_TOOL: dict[ToolName, frozenset[str]] = {
+    ToolName.QUERY_EXPEDITION_SAMPLES: frozenset({"items"}),
     ToolName.RAW_READ_STUDY: frozenset(),
     ToolName.COMMUNITY_ANALYSIS: frozenset(
         {
@@ -72,6 +73,7 @@ def build_result_summary(
         if key not in detail_fields
     }
     if tool_name in (
+        ToolName.QUERY_EXPEDITION_SAMPLES,
         ToolName.FIND_SAMPLES,
         ToolName.FIND_FUNCTION_SAMPLES,
         ToolName.TAXON_ABUNDANCE,
@@ -90,6 +92,11 @@ def build_result_summary(
             "relative_abundance",
             "observed_gene_records",
         )
+        if tool_name is ToolName.QUERY_EXPEDITION_SAMPLES:
+            identity_fields = (
+                "expedition", "sample_id", "station_id", "station_kind", "event_id", "date",
+                "latitude", "longitude", "depth_min_m", "depth_max_m", "medium", "material_label",
+            )
         summary["returned_sample_records"] = [
             {key: row[key] for key in identity_fields if key in row} for row in rows[:20]
         ]

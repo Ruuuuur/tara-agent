@@ -23,6 +23,7 @@ from tara_agent.agent.models import (
     AgentResponse,
     AgentStep,
     AgentStreamEvent,
+    AnalysisCapability,
     ChartSpec,
     ConversationContext,
     ModelUsage,
@@ -582,6 +583,12 @@ class TaraAgent:
         ]
         if incomplete_results:
             stop_message = stop_message or "部分科学结果尚未完成，请查看对应项目状态和原因。"
+        if any(
+            record["tool_name"] == ToolName.QUERY_EXPEDITION_SAMPLES
+            and any(summary["status"] == "pending" for summary in record["result"]["summaries"])
+            for record in records
+        ):
+            stop_message = stop_message or "请求的航次尚未全部接入，已保留可用的结果。"
         blocked = [check for check in checks if check.status == "blocked"]
         if blocked:
             stop_message = "；".join(
@@ -721,6 +728,22 @@ class TaraAgent:
                 tools,
             )
             decision = filter_analysis_references(state["context"], decision)
+            if (
+                decision.kind is RouteKind.ANALYSIS
+                and decision.capability_requirements == [AnalysisCapability.EXPEDITION_SAMPLE_QUERY]
+            ):
+                # 一旦判定为航次档案查询，旧 Oceans 工具不能替代所请求的数据来源。
+                tools = [tool for tool in tools if tool.name is ToolName.QUERY_EXPEDITION_SAMPLES]
+                if not tools:
+                    message = (
+                        "Expedition sample data are not enabled on this service."
+                        if state["context"].answer_language == "en"
+                        else "当前服务尚未启用跨航次采样档案。"
+                    )
+                    decision = RouteDecision(
+                        kind=RouteKind.UNSUPPORTED, rationale=message, response=message,
+                        usage=decision.usage,
+                    )
             observation.finish(
                 ObservationUpdate(
                     output_data=decision.model_dump(mode="json", exclude={"usage"}),
@@ -829,6 +852,8 @@ class TaraAgent:
                 ),
             ) as observation:
                 result = await self.gateway.call(plan.tool_name, plan.arguments)
+                if plan.tool_name is ToolName.QUERY_EXPEDITION_SAMPLES:
+                    result = validate_result(plan.tool_name, result)
                 observation.finish(_tool_result_details(plan, result))
         step = AgentStep(
             stage="execute",
@@ -848,6 +873,10 @@ class TaraAgent:
 
         reasoning_parts: list[str] = []
         partial = state["result"].get("status") in {"partial", "blocked"}
+        if state["plan"].tool_name is ToolName.QUERY_EXPEDITION_SAMPLES:
+            partial = partial or any(
+                summary["status"] == "pending" for summary in state["result"].get("summaries", [])
+            )
         heading = (
             ("[Final results (partially completed)]\n\n" if partial else "[Final results]\n\n")
             if state["context"].answer_language == "en"
@@ -1041,6 +1070,13 @@ def _tool_result_details(plan: ToolPlan, result: dict[str, Any]) -> ObservationU
     marker = provenance.get("marker")
     source_datasets = provenance.get("source_datasets", [])
     filters = provenance.get("filters")
+    sources = [{"filename": source_filename(str(dataset))} for dataset in source_datasets]
+    if plan.tool_name is ToolName.QUERY_EXPEDITION_SAMPLES:
+        filters = {**(filters or {}), "snapshot_id": result["snapshot_id"]}
+        sources = [
+            {"expedition": summary["expedition"], **summary["source"]}
+            for summary in result["summaries"] if summary["source"] is not None
+        ]
     return ObservationUpdate(
         output_data=result,
         tool_name=plan.tool_name.value,
@@ -1049,7 +1085,7 @@ def _tool_result_details(plan: ToolPlan, result: dict[str, Any]) -> ObservationU
         sample_count=(
             provenance["sample_count"] if isinstance(provenance.get("sample_count"), int) else None
         ),
-        data_sources=[{"filename": source_filename(str(dataset))} for dataset in source_datasets],
+        data_sources=sources,
     )
 
 

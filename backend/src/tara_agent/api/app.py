@@ -114,6 +114,7 @@ def create_app(
         mcp_server = create_server(
             application.state.data_reader, matou_reader=matou_reader,
             read_jobs_dir=runtime_settings.read_jobs_dir,
+            expedition_snapshot=application.state.expedition_snapshot,
         )
         gateway = MCPToolGateway(mcp_server)
 

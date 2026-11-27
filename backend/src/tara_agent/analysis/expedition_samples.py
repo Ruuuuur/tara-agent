@@ -21,12 +21,13 @@ from tara_agent.domain.contracts import DataProvenance, ResultMetadata, ResultWa
 Latitude = Annotated[float, Field(ge=-90, le=90)]
 Longitude = Annotated[float, Field(ge=-180, le=180)]
 Depth = Annotated[float, Field(ge=0)]
+SampleID = Annotated[str, Field(min_length=1, max_length=256)]
 
 
 class BoundingBox(Contract):
-    west: Longitude
+    west: Longitude = Field(description="Western boundary in signed degrees; west is negative.")
     south: Latitude
-    east: Longitude
+    east: Longitude = Field(description="Eastern boundary in signed degrees; west is negative.")
     north: Latitude
 
     @model_validator(mode="after")
@@ -38,11 +39,16 @@ class BoundingBox(Contract):
 
 class ExpeditionQuery(Contract):
     expeditions: list[Expedition] | None = Field(default=None, min_length=1, max_length=3)
+    sample_ids: list[SampleID] | None = Field(default=None, min_length=1, max_length=100)
     media: list[Medium] | None = Field(default=None, min_length=1, max_length=len(Medium))
     date_from: date | None = None
     date_to: date | None = None
     bbox: BoundingBox | None = Field(
-        default=None, description="Inclusive coordinates. A west bound above east crosses 180°."
+        default=None,
+        description=(
+            "Inclusive signed coordinates in [-180, 180] longitude. For 120°E to 145°W "
+            "set west=120, east=-145. West greater than east crosses 180°; do not reorder."
+        ),
     )
     depth_min_m: Depth | None = None
     depth_max_m: Depth | None = None
@@ -149,6 +155,8 @@ def query_expedition_samples(
             summaries.append(ExpeditionSummary(expedition=entry.expedition, status="pending"))
             continue
         frame = pl.scan_parquet(snapshot.paths[entry.expedition])
+        if query.sample_ids is not None:
+            frame = frame.filter(pl.col("sample_id").is_in(query.sample_ids))
         filtered = frame.filter(matching)
         matched, stations, first, last = (
             filtered.select(
@@ -202,19 +210,14 @@ def query_expedition_samples(
     warnings = [
         ResultWarning(
             code="sampling_design_differs",
-            message=(
-                "Counts describe catalog records and known sites. "
-                "Expedition sampling designs differ."
-            ),
+            message="统计仅描述目录中的样本记录和已知站点。各航次的采样设计不同。",
         )
     ]
     if any(summary.status == "pending" for summary in summaries):
         warnings.append(
             ResultWarning(
                 code="expedition_pending",
-                message=(
-                    "A requested expedition has no published snapshot. Its counts are unavailable."
-                ),
+                message="请求的航次尚未接入，无法提供该航次的统计。",
             )
         )
     return ExpeditionResult(

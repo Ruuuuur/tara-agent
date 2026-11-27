@@ -519,6 +519,38 @@ def decision_response(calls, usage=None):
     )
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize("second_east", [-145, 215])
+async def test_expedition_planner_corrects_invalid_longitude_only_once(second_east):
+    name = ToolName.QUERY_EXPEDITION_SAMPLES
+    tools = [
+        ToolDefinition(name=name, description="Search samples", input_schema={
+            "type": "object", "required": ["query"], "properties": {"query": {"type": "object"}},
+        }),
+        ToolDefinition(name=ToolName.FIND_SAMPLES, description="Oceans", input_schema={}),
+    ]
+    completions = DecisionSequence([
+        decision_response([tool_call(name, json.dumps({"query": {
+            "bbox": {"west": 120, "east": east, "south": -30, "north": 40},
+        }}))]) for east in (215, second_east)
+    ])
+    model = model_with(completions)
+    question = "Compare the expeditions from 120°E to 145°W."
+    if second_east == 215:
+        with pytest.raises(AgentModelError, match="跨航次查询条件无法确认"):
+            await model.plan(question, ConversationContext(answer_language="en"), tools)
+    else:
+        plan = await model.plan(question, ConversationContext(answer_language="en"), tools)
+        assert plan.arguments["query"]["bbox"] == {
+            "west": 120, "east": -145, "south": -30, "north": 40,
+        }
+    assert len(completions.requests) == 2
+    correction = completions.requests[1]
+    assert "query.bbox.east" in correction["messages"][-1]["content"]
+    assert "215" not in correction["messages"][-1]["content"]
+    assert [item["function"]["name"] for item in correction["tools"]] == [name]
+
+
 def valid_selection():
     return [
         tool_call(

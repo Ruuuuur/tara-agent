@@ -1,6 +1,6 @@
 # Tara Agent
 
-跨航次样本查询的独立部署、数据导入、Tara Coral 更新和验证见 [跨航次数据隔离验收](deploy/EXPEDITIONS.md)。
+在原有聊天中查询 Tara Oceans 和 Tara Pacific 的样本档案。配置、数据导入、Tara Coral 更新和验证见 [跨航次聊天查询](deploy/EXPEDITIONS.md)。
 
 Tara Agent 面向 Tara Oceans 数据，支持自然语言问答、数据分析、表格与图表展示，以及分析过程查看。
 

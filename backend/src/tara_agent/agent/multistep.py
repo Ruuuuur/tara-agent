@@ -23,6 +23,7 @@ from tara_agent.analysis.compute_models import (
     TaxonAbundanceQuery,
     TaxonAbundanceResult,
 )
+from tara_agent.analysis.expedition_samples import ExpeditionQuery, ExpeditionResult
 from tara_agent.analysis.function_atlas_models import (
     AtlasQuery,
     AtlasResult,
@@ -119,6 +120,7 @@ class AnalysisLimits(BaseModel):
 
 
 QUERY_MODELS = {
+    ToolName.QUERY_EXPEDITION_SAMPLES: ExpeditionQuery,
     ToolName.RAW_READ_STUDY: ReadStudyQuery,
     ToolName.COMMUNITY_ANALYSIS: CommunityQuery,
     ToolName.FUNCTION_ENVIRONMENT: FunctionEnvironmentQuery,
@@ -172,6 +174,7 @@ def completion_issue(goals: list[str], checks: list[GoalCheck], steps: list[dict
 
 
 RESULT_MODELS = {
+    ToolName.QUERY_EXPEDITION_SAMPLES: ExpeditionResult,
     ToolName.RAW_READ_STUDY: ReadStudyResult,
     ToolName.COMMUNITY_ANALYSIS: CommunityResult,
     ToolName.FUNCTION_ENVIRONMENT: FunctionEnvironmentResult,

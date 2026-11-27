@@ -20,9 +20,15 @@ from tara_agent.agent.models import (
     ModelUsage,
     RouteDecision,
     ToolDefinition,
+    ToolName,
     ToolPlan,
 )
-from tara_agent.agent.multistep import AnalysisDecision, WorkflowSelection, bounded_evidence
+from tara_agent.agent.multistep import (
+    AnalysisDecision,
+    WorkflowSelection,
+    argument_issues,
+    bounded_evidence,
+)
 from tara_agent.agent.prompts import (
     ANSWER_SYSTEM_PROMPT,
     MULTI_STEP_SYSTEM_PROMPT,
@@ -163,57 +169,66 @@ class DeepSeekChatModel:
             }
             for tool in tools
         ]
-        try:
-            response = await self.client.chat.completions.create(
-                model=self.name,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": (
-                            PLANNER_SYSTEM_PROMPT + _language_instruction(context.answer_language)
-                        ),
-                    },
-                    {
-                        "role": "user",
-                        "content": json.dumps(
-                            {
-                                "question": question,
-                                "conversation_context": conversation_context_payload(context),
-                            },
-                            ensure_ascii=False,
-                        ),
-                    },
-                ],
-                tools=function_tools,
-                tool_choice="required",
-                max_tokens=1_200,
-                extra_body={"thinking": {"type": "disabled"}},
-            )
-        except OpenAIError as exc:
-            raise AgentModelError("DeepSeek planning request failed") from exc
+        messages = [
+            {"role": "system", "content": (
+                PLANNER_SYSTEM_PROMPT + _language_instruction(context.answer_language)
+            )},
+            {"role": "user", "content": json.dumps({
+                "question": question,
+                "conversation_context": conversation_context_payload(context),
+            }, ensure_ascii=False)},
+        ]
+        allowed = {tool.name.value: tool for tool in tools}
+        usages = []
+        for attempt in range(2):
+            try:
+                response = await self.client.chat.completions.create(
+                    model=self.name, messages=messages, tools=function_tools,
+                    tool_choice="required", max_tokens=1_200,
+                    extra_body={"thinking": {"type": "disabled"}},
+                )
+            except OpenAIError as exc:
+                raise AgentModelError("DeepSeek planning request failed") from exc
 
-        tool_calls = response.choices[0].message.tool_calls or []
-        if len(tool_calls) > 1 and all(
-            call.function.name in {tool.name.value for tool in tools} for call in tool_calls
-        ):
-            raise MultiToolPlanRequired(_model_usage(getattr(response, "usage", None)))
-        if len(tool_calls) != 1:
-            raise AgentModelError("模型未返回有效的分析工具，请重新提问。")
-        tool_call = tool_calls[0]
-        if tool_call.function.name not in {tool.name.value for tool in tools}:
-            raise AgentModelError(
-                f"当前数据服务未启用工具 {tool_call.function.name}，请检查服务器数据配置。"
-            )
-        try:
-            arguments = json.loads(tool_call.function.arguments)
-            return ToolPlan(
-                tool_name=tool_call.function.name,
-                arguments=arguments,
-                rationale=f"问题需要调用 {tool_call.function.name}。",
-                usage=_model_usage(getattr(response, "usage", None)),
-            )
-        except (TypeError, ValueError) as exc:
-            raise AgentModelError("DeepSeek returned an invalid tool plan") from exc
+            usages.append(_model_usage(getattr(response, "usage", None)))
+            usage = _combined_usage(usages)
+            tool_calls = response.choices[0].message.tool_calls or []
+            if not attempt and len(tool_calls) > 1 and all(
+                call.function.name in allowed for call in tool_calls
+            ):
+                raise MultiToolPlanRequired(usage)
+            if len(tool_calls) != 1:
+                raise AgentModelError("模型未返回有效的分析工具，请重新提问。")
+            tool_call = tool_calls[0]
+            name = tool_call.function.name
+            if name not in allowed:
+                raise AgentModelError(f"当前数据服务未启用工具 {name}，请检查服务器数据配置。")
+            try:
+                plan = ToolPlan(
+                    tool_name=name, arguments=json.loads(tool_call.function.arguments),
+                    rationale=f"问题需要调用 {name}。", usage=usage,
+                )
+            except (TypeError, ValueError) as exc:
+                raise AgentModelError("DeepSeek returned an invalid tool plan") from exc
+            if plan.tool_name is not ToolName.QUERY_EXPEDITION_SAMPLES:
+                return plan
+            issues = argument_issues(allowed[name], plan.arguments)
+            if not issues:
+                return plan
+            if attempt:
+                raise AgentModelError("跨航次查询条件无法确认，请检查经纬度、深度和日期范围。")
+            # 参数校验失败时仅重规划一次；保持同一个工具，不执行失败计划，不回显参数值。
+            allowed = {name: allowed[name]}
+            function_tools = [tool for tool in function_tools if tool["function"]["name"] == name]
+            messages = [*messages, {
+                "role": "user", "content": (
+                    "Correct the invalid query fields: "
+                    + ", ".join(issue["path"] or "query" for issue in issues)
+                    + ". Use signed longitudes in [-180, 180], west negative; for 120°E to "
+                    "145°W set west=120 and east=-145, in that order. Keep the requested filters."
+                ),
+            }]
+        raise AssertionError("Unreachable tool planning state")
 
     async def select_workflow(self, question, context, tools) -> WorkflowSelection:
         return await self._structured_decision(
@@ -321,18 +336,7 @@ class DeepSeekChatModel:
                     },
                 ]
                 continue
-            # 若某次用量未知，保持未知，不把剩余已知用量误报为完整总量。
-            usage = None
-            if all(item is not None for item in usages):
-                usage = ModelUsage(
-                    **{
-                        field: sum(getattr(item, field) for item in usages)
-                        if all(getattr(item, field) is not None for item in usages)
-                        else None
-                        for field in ModelUsage.model_fields
-                    }
-                )
-            return decision.model_copy(update={"usage": usage})
+            return decision.model_copy(update={"usage": _combined_usage(usages)})
         raise AssertionError("Unreachable structured decision state")
 
     async def stream_answer(
@@ -483,6 +487,17 @@ def _route_function(analysis_reference_ids: list[str]) -> dict[str, Any]:
             },
         },
     }
+
+
+def _combined_usage(usages: list[ModelUsage | None]) -> ModelUsage | None:
+    # 若某次用量未知，保持未知，不把剩余已知用量误报为完整总量。
+    if not all(item is not None for item in usages):
+        return None
+    return ModelUsage(**{
+        field: sum(getattr(item, field) for item in usages)
+        if all(getattr(item, field) is not None for item in usages) else None
+        for field in ModelUsage.model_fields
+    })
 
 
 def _model_usage(value: Any) -> ModelUsage | None:

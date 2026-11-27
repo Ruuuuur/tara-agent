@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from tara_agent.agent.home_suggestions import TaskType
+from tara_agent.data.expeditions import ExpeditionCatalog
 
 
 class DatasetStatus(BaseModel):
@@ -48,6 +49,7 @@ class HealthResponse(BaseModel):
     model: str
     datasets: list[DatasetStatus]
     matou: MatouDatasetStatus | None = None
+    expeditions: ExpeditionCatalog | None = None
 
 
 class QuestionSuggestionResponse(BaseModel):

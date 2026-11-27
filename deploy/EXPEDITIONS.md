@@ -1,6 +1,15 @@
-# 跨航次数据隔离验收
+# 跨航次聊天查询与数据准备
 
-在同一页查询 Tara Oceans 与 Tara Pacific 的样本、站点和采样日期。登录后进入 `/expeditions`，或使用 Streamable HTTP MCP 的 `query_expedition_samples` 工具。独立查询只使用样本元数据，无需模型密钥。未配置航次快照的部署继续提供原有查询工具。
+在现有 Tara Agent 聊天中查询 Tara Oceans 与 Tara Pacific 的样本、站点和采样日期。回复包含按航次统计、当前返回页的明细、数据版本和来源。也可通过 Streamable HTTP MCP 的 `query_expedition_samples` 工具或登录后的 REST API 直接查询，不经模型。未配置航次快照的部署继续提供原有 Oceans 查询工具。
+
+首页「当前数据集」会列出已接入的航次采样档案和各自的记录数；已有的 Oceans 样本与站位表只计一次，未接入的航次不计数。单机和远程模式均使用实际计算服务的航次目录。
+
+聊天验收示例：
+
+- `查一下 Tara Pacific 的原始样本 TARA_AW-0000007，告诉我位置、日期和水深。`
+- `比较 Tara Oceans 和 Tara Pacific 在东经 120° 到西经 145°、南纬 30° 到北纬 40°，深度 0–10 米的海水与浮游生物采样。分别给出样本记录数和已知站点数。` 当前验收快照应分别返回 38 条/7 站与 8,158 条/198 站。
+- `比较 Tara Pacific 和 Tara Corals 的采样覆盖。` 若未接入 Coral，明确报告它不可统计，而非 0 条。
+- `查 Tara Pacific 的 18S V9 硅藻相对丰度。` 当前应说明未接入 Pacific 的测序数据，不能借用 Oceans 数据。
 
 ## 准备并激活数据
 
@@ -35,9 +44,11 @@ export TARA_STAGE_CPUSET=0,1   # 可选，填写机器允许使用的两个 CPU 
 deploy/run-expeditions-stage.sh
 ```
 
-脚本只监听回环地址。网页默认 `http://127.0.0.1:3018/expeditions`，API 数据路由位于 `/api/v1/expeditions`，MCP 默认 `http://127.0.0.1:8019/mcp`。可用 `TARA_STAGE_WEB_PORT`、`TARA_STAGE_API_PORT`、`TARA_STAGE_MCP_PORT` 调整端口。网页复用 Tara Agent 的 Cookie 登录，隔离环境可点访客登录。MCP 使用无认证本地 HTTP，API 和 MCP 分别限制 2 GiB 和 768 MiB 进程地址空间，Polars 单线程。
+脚本只监听回环地址。网页默认 `http://127.0.0.1:3018/`，登录后使用原有聊天框；聊天需要配置 `DEEPSEEK_API_KEY`。API 数据路由位于 `/api/v1/expeditions`，无需模型密钥；MCP 默认 `http://127.0.0.1:8019/mcp`。可用 `TARA_STAGE_WEB_PORT`、`TARA_STAGE_API_PORT`、`TARA_STAGE_MCP_PORT` 调整端口。网页复用 Tara Agent 的 Cookie 登录，隔离环境可点访客登录。MCP 使用无认证本地 HTTP，API 和 MCP 分别限制 2 GiB 和 768 MiB 进程地址空间，Polars 单线程。
 
-如果只启动现有服务，分别设置 `TARA_EXPEDITIONS_DATA_DIR` 和 `TARA_MCP_EXPEDITIONS_DATA_DIR` 到同一激活版本目录。网页目录 API 为 `GET /api/v1/expeditions`，查询为 `POST /api/v1/expeditions/samples/query`。同一 `query` 对象可交给 MCP 的 `query_expedition_samples`。MCP 来源目录为 `tara://data/catalog`。后续页传上次返回的 `snapshot_id`；过期快照由 API 返回 409，MCP 返回工具错误，请从首屏重新查询。查询每页最多 100 条。
+如果只启动现有服务，在实际计算进程设置 `TARA_EXPEDITIONS_DATA_DIR`：单机模式设在网站后端，远程模式设在数据服务。远程模式须同步更新网站后端和数据服务代码；聊天走远程白名单，且请求绑定快照 ID。需要额外启用独立的 HTTP MCP 时，在 MCP 进程中设置 `TARA_MCP_EXPEDITIONS_DATA_DIR` 指向同一快照根目录。容器中用只读挂载并填写容器内路径。
+
+直接查询的目录 API 为 `GET /api/v1/expeditions`，查询为 `POST /api/v1/expeditions/samples/query`；这两个 REST 接口从网站后端本地配置读取快照。相同 `query` 可交给 MCP 的 `query_expedition_samples`。MCP 来源目录为 `tara://data/catalog`。`sample_ids` 支持确切原始编号。后续页传上次返回的 `snapshot_id`；过期快照由 API 返回 409，MCP 返回工具错误，请重新查询。查询每页最多 100 条。
 
 ## 统计口径
 
@@ -45,6 +56,7 @@ deploy/run-expeditions-stage.sh
 - 经度西界大于东界代表跨越 180 度。页面示例为东经 120 度到西经 145 度、南纬 30 度到北纬 40 度，筛选海水和浮游生物，以及完整深度区间位于 0–10 米内的记录。这是显式的演示窗口。航次日期、站位和目录覆盖不同，样本数仅描述样本记录。
 - Oceans 深度取原始名义深度的数值或完整区间。Pacific 用采样事件报告的最小和最大水深，坐标和日期用事件起点。反向或不完整的深度区间保留其名义标签，标准化区间设为空。出版方的缺失占位符和未映射介质保留为空，缺失排除按其他已知条件未淘汰的记录计算，单项原因可以重叠。
 - 同一查询可包含未接入航次，返回 `pending` 与空统计。已接入但没有匹配时返回零条。首版只交付样本目录与采样覆盖比较。
+- 汇总基于全部匹配记录，明细和 CSV 只覆盖本次返回的分页。单步聊天规划在航次查询参数不合法时最多纠正一次，未通过校验的计划不执行。
 
 ## 按版本接入 Tara Coral
 
@@ -64,4 +76,4 @@ backend/.venv/bin/python backend/deploy/check_expeditions.py \
   --pacific /absolute/raw/TARA-PACIFIC_samples-provenance_20220131d.tsv
 ```
 
-脚本从原始 TSV 独立核对汇总和两航次各自首页，验证网页登录、网页 API 与 MCP 的完整返回一致，并记录重复查询的本机耗时。 [Tara Coral 数据归档说明](https://www.ebi.ac.uk/about/news/technology-and-innovation/supporting-coral-conservation-through-open-science/)
+脚本从原始 TSV 独立核对汇总和两航次各自首页，验证网页登录、网页 API 与 MCP 的完整返回一致，并记录重复查询的本机耗时。聊天模型选择、流程和来源可用上述问题另行验收。 [Tara Coral 数据归档说明](https://www.ebi.ac.uk/about/news/technology-and-innovation/supporting-coral-conservation-through-open-science/)

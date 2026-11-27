@@ -35,7 +35,13 @@ export function artifactSummary(result: Record<string, unknown>, fallbackSources
   if (query.source === "paper_reference") add("使用公开参考数据计算");
   if (query.source === "current_data") add("当前数据重算");
   add(context.dataset_version ?? result.dataset_version ?? filters.dataset_version);
-  if (typeof provenance.sample_count === "number") add(`参与样本 ${provenance.sample_count}`);
+  add(result.snapshot_id);
+  const page = asRecord(result.page);
+  if (typeof result.snapshot_id === "string" && typeof page.total === "number") {
+    add(`匹配样本记录 ${page.total}`);
+  } else if (typeof provenance.sample_count === "number") {
+    add(`参与样本 ${provenance.sample_count}`);
+  }
   if (typeof query.max_i_evalue === "number") add(`候选 i-Evalue ≤ ${query.max_i_evalue}`);
   const declared = Array.isArray(provenance.source_datasets)
     ? provenance.source_datasets.filter((value): value is string => typeof value === "string") : [];

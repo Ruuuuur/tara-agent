@@ -116,6 +116,8 @@ class RemoteToolGateway:
         status = await self.get_status()
         if tool_name in MATOU_TOOLS and status.matou is None:
             raise AgentToolError("远程数据服务尚未启用 MATOU 功能数据")
+        if tool_name is ToolName.QUERY_EXPEDITION_SAMPLES and status.expedition_snapshot_id is None:
+            raise AgentToolError("远程数据服务尚未启用跨航次采样档案")
         request = DataToolRequest(
             tool_name=tool_name,
             arguments=arguments,
@@ -134,6 +136,11 @@ class RemoteToolGateway:
             expected_function_reference_sha256=(
                 status.matou.function_reference_sha256
                 if tool_name is ToolName.FUNCTION_STUDY and status.matou
+                else None
+            ),
+            expected_expedition_snapshot_id=(
+                status.expedition_snapshot_id
+                if tool_name is ToolName.QUERY_EXPEDITION_SAMPLES
                 else None
             ),
         )

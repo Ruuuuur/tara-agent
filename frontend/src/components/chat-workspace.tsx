@@ -295,7 +295,6 @@ export function ChatWorkspace() {
           </div>
           <div className="topbar-actions">
             <AvailableData />
-            <Link className="topbar-trace-link" href="/expeditions">{t("跨航次数据")}</Link>
             <LanguageToggle />
             {currentTraceHref ? (
             <Link
@@ -823,6 +822,8 @@ function DisclosureSection({ className = "", icon, title, meta, children }: Disc
 
 function warningTitle(code: string): string {
   const titles: Record<string, string> = {
+    sampling_design_differs: "样本覆盖范围",
+    expedition_pending: "样本覆盖范围",
     analysis_incomplete: "分析部分完成",
     missing_filter_values_excluded: "缺失值处理",
     missing_environment_values_excluded: "缺失值处理",

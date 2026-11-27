@@ -1,6 +1,13 @@
 import { translateLabel, translateUi, type Language } from "./i18n";
 import { taxonomyCellValue } from "./taxonomy-label";
 
+const expeditionLabels: Record<string, Record<string, string>> = {
+  expedition: { tara_oceans: "Tara Oceans", tara_pacific: "Tara Pacific", tara_coral: "Tara Coral" },
+  expedition_status: { ready: "已接入", pending: "待接入" },
+  medium: { seawater: "海水", plankton: "浮游生物", coral: "珊瑚", sediment: "沉积物", other: "其他介质" },
+  station_kind: { station: "站点", open_ocean_station: "外海站点", reef_site: "岛礁站点" },
+};
+
 // 仅按列和完整原句匹配程序说明；未知诊断、科学名称和原始导出值保持原样。
 const functionStudyLabels: Record<string, Record<string, string>> = {
   "target": {
@@ -31,6 +38,10 @@ const functionStudyLabels: Record<string, Record<string, string>> = {
 
 export function resultCellValue(column: string, row: Record<string, unknown>, language: Language): unknown {
   const value = taxonomyCellValue(column, row, language);
+  const expedition = expeditionLabels[column];
+  if (typeof value === "string" && Object.hasOwn(expeditionLabels, column) && Object.hasOwn(expedition, value)) {
+    return translateUi(expedition[value], language);
+  }
   const labels = functionStudyLabels[column];
   if (language === "en" && column === "target" && typeof value === "string" && /^v[49]群落$/i.test(value)) return translateLabel(value, language);
   if (language === "en" && column === "reason" && typeof value === "string") return translateUi(Object.hasOwn(functionStudyLabels.reason, value) ? functionStudyLabels.reason[value] : value, language);

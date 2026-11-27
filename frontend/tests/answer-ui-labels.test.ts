@@ -1,6 +1,8 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { answerUiLabels } from "../src/lib/answer-ui-labels";
+import { translateLabel } from "../src/lib/i18n";
+import { processPresentation } from "../src/lib/process-presentation";
 
 type Node = { type: string; value?: string; url?: string; children?: Node[] };
 
@@ -38,4 +40,11 @@ test("Chinese answer retains its UI reference; English normalization is idempote
   const normalized = structuredClone(actual);
   answerUiLabels({ language: "en" })(actual);
   assert.deepEqual(actual, normalized);
+});
+
+test("English workflow overview uses a localized label when the planner reason is Chinese", () => {
+  const step = processPresentation({ stage: "understand", title: "选择分析工作流",
+    detail: "单步查询与计算：一次性比较两个航次。" });
+  assert.equal(translateLabel(step.title, "en"), "Arrange analysis steps");
+  assert.equal(translateLabel(step.detail, "en"), "Use one query or calculation to answer this question.");
 });

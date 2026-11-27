@@ -17,6 +17,7 @@ async def _health_response(request: Request) -> HealthResponse:
     database: Database | None = request.app.state.database
     settings = request.app.state.settings
     manifest = reader.manifest if reader is not None else None
+    expeditions = None
     matou_reader = request.app.state.matou_reader
     matou = None
     if matou_reader is not None:
@@ -34,6 +35,7 @@ async def _health_response(request: Request) -> HealthResponse:
         try:
             remote_status = await remote_gateway.get_status()
             manifest = remote_status.manifest
+            expeditions = remote_status.expeditions
             if remote_status.matou is not None:
                 remote_matou = remote_status.matou
                 matou = MatouDatasetStatus(
@@ -46,6 +48,8 @@ async def _health_response(request: Request) -> HealthResponse:
         except AgentToolError:
             manifest = None
             matou = None
+    elif reader is not None and request.app.state.expedition_snapshot is not None:
+        expeditions = request.app.state.expedition_snapshot.catalog()
 
     datasets: list[DatasetStatus] = []
     if manifest is not None:
@@ -85,6 +89,7 @@ async def _health_response(request: Request) -> HealthResponse:
         model=settings.deepseek_model,
         datasets=datasets,
         matou=matou,
+        expeditions=expeditions,
     )
 
 

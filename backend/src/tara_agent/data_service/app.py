@@ -20,6 +20,7 @@ from tara_agent.agent.models import MATOU_TOOLS, ToolDefinition, ToolName
 from tara_agent.agent.suggestions import QuestionSuggestionService
 from tara_agent.api.schemas import QuestionSuggestionListResponse, QuestionSuggestionResponse
 from tara_agent.config import Settings
+from tara_agent.data.expeditions import SNAPSHOT_ID, ExpeditionCatalog, ExpeditionSnapshot
 from tara_agent.data.manifest import DataManifest
 from tara_agent.data.matou_reader import MatouDataReader
 from tara_agent.data.reader import ProcessedDataError, ProcessedDataReader
@@ -52,6 +53,8 @@ class DataServiceStatus(BaseModel):
     manifest: DataManifest
     matou: MatouDataStatus | None = None
     research_manifest_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    expedition_snapshot_id: str | None = Field(default=None, pattern=f"^{SNAPSHOT_ID}$")
+    expeditions: ExpeditionCatalog | None = None
 
 
 class DataToolRequest(BaseModel):
@@ -67,6 +70,7 @@ class DataToolRequest(BaseModel):
     expected_matou_manifest_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     expected_study_manifest_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     expected_function_reference_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    expected_expedition_snapshot_id: str | None = Field(default=None, pattern=f"^{SNAPSHOT_ID}$")
 
 
 class DataToolResponse(BaseModel):
@@ -111,9 +115,15 @@ def create_app(
         else None
     )
     research = ResearchContext(reader.processed_dir)
+    expedition_snapshot = (
+        ExpeditionSnapshot(runtime_settings.expeditions_data_dir)
+        if runtime_settings.expeditions_data_dir is not None
+        else None
+    )
     gateway = MCPToolGateway(create_server(
         reader, matou_reader=matou_reader, research=research,
         read_jobs_dir=runtime_settings.read_jobs_dir,
+        expedition_snapshot=expedition_snapshot,
     ))
     suggestions = QuestionSuggestionService.from_reader(gateway, reader)
     code_sha256 = runtime_code_sha256()
@@ -175,6 +185,8 @@ def create_app(
             manifest=reader.manifest,
             matou=matou_status,
             research_manifest_sha256=research.sha256,
+            expedition_snapshot_id=expedition_snapshot.snapshot_id if expedition_snapshot else None,
+            expeditions=expedition_snapshot.catalog() if expedition_snapshot else None,
         )
 
     @app.get("/tools", response_model=list[ToolDefinition])
@@ -188,6 +200,11 @@ def create_app(
             or request.expected_generation != reader.manifest.generation
         ):
             raise HTTPException(status_code=409, detail="代码或数据版本不匹配，拒绝执行")
+        if request.tool_name is ToolName.QUERY_EXPEDITION_SAMPLES and (
+            expedition_snapshot is None
+            or request.expected_expedition_snapshot_id != expedition_snapshot.snapshot_id
+        ):
+            raise HTTPException(status_code=409, detail="航次数据未启用或版本不匹配，拒绝执行")
         if request.tool_name in MATOU_TOOLS:
             if (
                 matou_reader is None

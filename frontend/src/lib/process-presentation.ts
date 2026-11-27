@@ -13,6 +13,7 @@ const analyses: Record<string, string> = {
   diversity_analysis: "样本中的生物多样性",
   environment_association: "环境条件与类群丰度的关系",
   find_samples: "符合条件的样本",
+  query_expedition_samples: "各航次的采样记录和站点覆盖",
   get_sample_info: "样本的采集和环境信息",
   find_taxa: "目标类群的分类与出现记录",
 };
@@ -25,6 +26,15 @@ export function processPresentation(step: AgentStep): AgentStep {
     .replace(/规划第 (\d+) 轮分析/, "确定第 $1 步分析")
     .replace("理解问题并选择工具", "确定分析方法")
     .replace("组织可追踪答案", "整理分析结果");
+  // 工作流类型由程序确定，模型的自由说明保留在链路详情，避免拼进另一语言的界面。
+  if (step.title === "选择分析工作流") {
+    if (step.detail.startsWith("单步查询与计算：")) {
+      return { ...step, title, detail: "用一次查询或计算完成当前问题。" };
+    }
+    if (step.detail.startsWith("多步骤科研分析：")) {
+      return { ...step, title, detail: "按顺序执行并核对多项查询或计算。" };
+    }
+  }
   const internal = /论文|任务[一二三四五六七八九十0-9]|工作流|契约|白名单|MCP|current_data|paper_reference|Top100|PF\d{5}|[a-z]+_[a-z_]+/i;
   if (!internal.test(step.detail)) return { ...step, title };
   const topics = Object.entries(analyses)

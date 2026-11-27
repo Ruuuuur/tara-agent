@@ -300,7 +300,10 @@ function AnalysisOverview({ trace }: { trace: TraceDetail }) {
     span.span_kind === "llm"
     && (recordText(span.output_data, "rationale") || recordText(span.output_data, "summary"))
   ));
-  const understanding = recordText(responseTool, "summary")
+  const plannedTool = recordText(responseTool, "name");
+  const toolSummary = recordText(responseTool, "summary");
+  const understanding = (plannedTool && toolSummary === `问题需要调用 ${plannedTool}。`
+    ? t("本次使用：{0}。", [t(toolLabel(plannedTool))]) : toolSummary)
     ?? recordText(understandingSpan?.output_data, "rationale")
     ?? recordText(understandingSpan?.output_data, "summary")
     ?? t("尚未完成问题理解");
@@ -687,6 +690,7 @@ function spanKindLabel(kind: string): string {
 }
 function toolLabel(name: string): string {
   const labels: Record<string, string> = {
+    query_expedition_samples: "查询跨航次采样档案",
     compare_function_signals: "比较 MetaG / MetaT 功能信号",
     find_samples: "筛选样本",
     find_function_samples: "筛选功能样本",

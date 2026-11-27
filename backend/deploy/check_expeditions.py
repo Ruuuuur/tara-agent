@@ -158,7 +158,8 @@ async def verify(args):
         httpx2.AsyncClient(trust_env=False, timeout=10) as http,
         Client(streamable_http_client(args.mcp, http_client=http), read_timeout_seconds=10) as mcp,
     ):
-        assert (await web.get("/expeditions")).status_code == 200
+        assert (await web.get("/")).status_code == 200
+        assert (await web.get("/expeditions")).status_code == 404
         assert (await web.get("/api/v1/expeditions")).status_code == 401
         response = await web.post("/api/v1/auth/guest", headers={"Origin": args.web}, json={})
         response.raise_for_status()

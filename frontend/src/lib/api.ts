@@ -1,4 +1,3 @@
-import type { ExpeditionCatalog, ExpeditionQuery, ExpeditionResult } from "./expeditions";
 import { apiErrorMessage } from "./api-error-detail";
 import type {
   AuthResponse,
@@ -30,16 +29,6 @@ export class ApiError extends Error {
 
 export function getCurrentUser(signal?: AbortSignal): Promise<AuthUser> {
   return requestJson("/api/v1/auth/me", signal);
-}
-
-export function getExpeditionCatalog(signal?: AbortSignal): Promise<ExpeditionCatalog> {
-  return requestJson("/api/v1/expeditions", signal);
-}
-
-export function queryExpeditionSamples(
-  query: ExpeditionQuery, signal?: AbortSignal,
-): Promise<ExpeditionResult> {
-  return sendJson("/api/v1/expeditions/samples/query", query, signal);
 }
 
 export function getHealth(signal?: AbortSignal): Promise<HealthResponse> {

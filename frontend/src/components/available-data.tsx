@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { useLanguage } from "@/components/language-provider";
 import { getHealth } from "@/lib/api";
-import type { HealthResponse } from "@/lib/types";
+import type { ExpeditionId, HealthResponse } from "@/lib/types";
 
 const coreDescriptions: Record<string, { name: string; description: string }> = {
   context_general: {
@@ -14,7 +14,7 @@ const coreDescriptions: Record<string, { name: string; description: string }> = 
   },
   context_stat: {
     name: "环境数据",
-    description: "记录温度、盐度、营养盐等环境变量，用于探索环境关联。",
+    description: "记录温度、光照、营养盐等环境变量，用于探索环境关联。",
   },
   "18s_v4": {
     name: "18S V4 ASV 群落",
@@ -26,8 +26,14 @@ const coreDescriptions: Record<string, { name: string; description: string }> = 
   },
 };
 
+const expeditionNames: Record<ExpeditionId, string> = {
+  tara_oceans: "Tara Oceans 采样档案",
+  tara_pacific: "Tara Pacific 采样档案",
+  tara_coral: "Tara Coral 采样档案",
+};
+
 export function AvailableData() {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -40,8 +46,13 @@ export function AvailableData() {
   }, []);
 
   const core = health?.datasets.filter((dataset) => dataset.ready) ?? [];
+  const hasOceansContext = core.some((dataset) => dataset.key === "context_general");
+  const expeditions = (health?.expeditions?.sources ?? []).flatMap(({ expedition, status, source }) => (
+    status === "ready" && source && !(expedition === "tara_oceans" && hasOceansContext)
+      ? [{ expedition, ...source }] : []
+  ));
   const matou = health?.matou;
-  const count = core.length + (matou ? 4 : 0);
+  const count = core.length + expeditions.length + (matou ? 4 : 0);
 
   return (
     <details className="available-data">
@@ -58,6 +69,13 @@ export function AvailableData() {
             </div>
           );
         })}
+        {expeditions.map(({ expedition, filename, sample_count }) => (
+          <div className="available-data-item" key={expedition}>
+            <span>{t(expeditionNames[expedition])}</span>
+            <p>{t("记录采样位置、时间、水深和样本类型，用于查询和比较采样覆盖。")}</p>
+            <small>{filename} · {t("{0} 条样本记录", [sample_count.toLocaleString(language)])}</small>
+          </div>
+        ))}
         {matou ? (
           <>
             <p className="available-data-group">{matou.dataset_version} · {matou.taxon}</p>

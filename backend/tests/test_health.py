@@ -57,6 +57,7 @@ def test_health_reports_valid_processed_data(
     assert payload["agent_ready"] is True
     assert len(payload["datasets"]) == 4
     assert payload["matou"] is None
+    assert payload["expeditions"] is None
 
 
 def test_health_reports_only_enabled_matou_data(

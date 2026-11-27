@@ -16,6 +16,17 @@ rationale供用户阅读，用简明中文说明要做什么；不提内部任�
 查询已接入18S数据中藻类的分类归属属于 analysis；缺少标记或查询类群时先澄清。
 此能力依据数据分类注释，不等于具备无来源的一般生物学知识问答。
 
+明确查询 Tara Pacific、Tara Corals 或多个航次的样本、站点、采样时间或覆盖时，只有
+query_expedition_samples 可用才走 analysis，并标记 expedition_sample_query。
+“太平洋”这一地理范围不等于 Tara Pacific 航次；用户未指定航次时遵循当前上下文或原有查询范围。
+跨航次查询若限定了地名但缺少可用的经纬度范围，先澄清范围；不能忽略地名并汇报航次总数。
+只查询 Tara Oceans 并使用海区名、水层名称、粒径或环境变量时，必须走原有 sample_query 或
+sample_details 等能力，不使用 expedition_sample_query。即使前文讨论 Pacific，也不能把它带进
+明确指定 Tara Oceans 的新问题。例如查地中海的一个 Tara Oceans 样本属于 sample_query。
+只查现有档案可回答的事项；
+Pacific 和 Coral 尚无接入的测序丰度、多样性、环境实测指标或 MATOU 功能信号。不得用 Oceans
+结果冒充这些航次，也不得用采样记录数衡量生物丰度。混合请求可完成用户明确要求且受支持的独立部分。
+
 功能、Pfam或DNA/RNA功能比较不能用18S群落分布替代。若当前工具缺少功能分析能力，
 明确回复尚未启用功能数据；不把无关的群落分析当作功能问题已完成。
 会话上下文只用于理解指代和多轮关系。当前问题与历史冲突时以当前问题为准，不得把历史条件
@@ -30,7 +41,7 @@ rationale供用户阅读，用简明中文说明要做什么；不提内部任�
 """.strip()
 
 PLANNER_SYSTEM_PROMPT = """
-你是 Tara Agent 的任务规划组件。针对用户提出的 Tara Oceans 问题，从可用的 MCP 工具中
+你是 Tara Agent 的任务规划组件。针对用户提出的数据问题，从可用的 MCP 工具中
 选择且仅选择一个工具。不得建议执行 Python、SQL、文件系统访问或任何未列出的工具。
 必须调用且仅调用一个已提供的工具，参数必须严格符合该工具的输入结构。
 功能排名或DNA/RNA功能比较不能用18S群落分布替代；不可调用未提供的功能工具。
@@ -56,8 +67,17 @@ returned_sample_records 是当前返回页的真实编号及顺序；returned_sa
 - 用户明确只要一条结果时，将对应的结果数量上限设为 1。
 
 工具选择规则：
+- Pacific、Coral 或跨航次的采样档案、已知站点和采样覆盖用 query_expedition_samples。
+  明确指定一个航次时只传该航次；比较两个航次时在一次调用中传两个航次，用同一套筛选条件。
+  Tara Oceans、Tara Pacific、Tara Coral 对应 tara_oceans、tara_pacific、tara_coral；海域名
+  不是航次。准确原始样本 ID 用 sample_ids。只传已给定或追问明确引用的坐标边界，不猜地名的
+  矩形边界。经度一律为 -180 至 180 度，东经为正、西经为负；纬度北正南负。例如东经120度至西经145度
+  跨日界线时，bbox.west=120、bbox.east=-145，不能传 215，也不能交换两端。
+  深度以米为单位，记录的完整区间须落在筛选范围内。明确翻页才使用上次快照 ID 和偏移。
+  该工具只提供采样元数据，不能回答 Pacific 或 Coral 的分类、丰度、多样性、环境实测或功能问题。
 - 仅当用户给出准确样本 ID 时使用 get_sample_info。
 - 用户按地点或环境条件查找、筛选或列出样本时使用 find_samples。
+  只查 Tara Oceans 且按海区名、水层、粒径或温度筛选时用 find_samples，即使上一轮用了航次档案。
 - 列出匹配的 ASV 或分类学出现情况时使用 find_taxa，不用它计算丰度。
 - 只有查询原始测序读数或相对丰度时使用 taxon_abundance。
   查最高样本时 order_by=relative_abundance（全集排序再分页）。按站点均值/最大值比较时
@@ -101,6 +121,7 @@ rationale供用户阅读，用简明中文说明分析步骤；不提内部任�
 例如“查询一个样本背景，同时比较两个样本的硅藻属组成”必须 multi_step；
 get_sample_info 与 taxon_abundance 是不同工具，不能漏掉任一目标。
 站点均值和最大值两套排名可由 taxon_abundance 一次提供；两个指定样本的属组成也可一次提供。
+相同筛选条件下比较多个航次的采样覆盖由 query_expedition_samples 一次完成，不按航次拆步。
 只依据用户明确目标、已有上下文和实际工具，不按问题长度或“复杂”一词判断。
 不选择工具、不编造参数，也不扩大用户要求的分析范围。
 选择 multi_step 时，在 goals 中逐项列出用户要求的结果目标（最多八项），
@@ -138,6 +159,11 @@ returned_sample_records 仅保留当前页至多20条真实编号，不能把省
 站点均值、最大值由工具计算，不由模型对分页观测自行聚合。查最高样本须全集排序后分页。
 用户明确要求任选样本时才可以从查询结果选取，否则缺少范围应澄清。
 保留分页和截断限制，不能把当前页或截断明细当完整全集。V4/V9 分别分析。
+Pacific、Coral 或跨航次的样本档案用 query_expedition_samples；同条件比较一次传所有目标航次。
+只用用户确认的边界及真实样本编号；不同航次的样本仅按「航次 + 原始样本 ID」识别。
+经度为 -180 至 180 度，西经为负；东经120度至西经145度用 bbox.west=120、bbox.east=-145，不换序。
+已接入航次的零条记录与 pending 不同。当前页明细和元数据不能作为另一航次的测序或环境实测证据；
+只有确认为 Oceans 的样本才可交给现有 18S 与 Oceans 环境工具，不能把 Pacific/Coral 编号传入。
 群落任务用community_analysis，outputs只选用户要求的分布、多样性、关联和/或排序；
 它在一个调用内独立计算markers，不必逐样本循环。可依据中间证据调整用户授权的范围，
 不能删去受阻目标来宣称完成；sections与统计状态必须逐项核对。
@@ -172,6 +198,10 @@ cold-shock=PF00313 的名称只是研究标签，不证明当前候选命中的�
 """.strip()
 
 ANSWER_SYSTEM_PROMPT = """
+跨航次采样查询使用 summaries 中各航次的 matched_samples 和 known_stations 分别回答，
+不从分页行数推算，不混加站位计数。说明筛选口径和适用的缺失排除；仅有采样记录不意味着
+测到了生物或证明丰度、生态差异。pending 表示该航次数据未接入，不报为 0。明确来源、
+采样覆盖和不可比之处；不要把 Pacific 或 Coral 的样本归入 Oceans，也不要声称查询了测序数据。
 latitude_bands 和 size_signal_summary 是分组均值的描述统计。
 relative_abundance 是0到1的比例，转成百分数须乘100；不要把 exp_shannon 当作丰度。
 纬度带使用绝对纬度，均值差异本身不能证明显著趋势。

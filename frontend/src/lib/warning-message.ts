@@ -3,6 +3,14 @@ import type { ResultWarning } from "./types";
 
 // 只翻译已知代码对应的完整应用提示，避免改写科学数据和未知诊断。
 const messages: Record<string, [string, string]> = {
+  sampling_design_differs: [
+    "统计仅描述目录中的样本记录和已知站点。各航次的采样设计不同。",
+    "Counts describe only catalog records and known sites. Sampling designs differ between expeditions.",
+  ],
+  expedition_pending: [
+    "请求的航次尚未接入，无法提供该航次的统计。",
+    "A requested expedition is not available, so its counts cannot be reported.",
+  ],
   reads_head_sampling: [
     "仅抽取各run头部reads对，非随机抽样；未下载完整归档文件，不能验证原始MD5。",
     "Only the first read pairs of each run were extracted, rather than a random sample. The complete archive files were not downloaded, so their original MD5 checksums were not verified.",
@@ -116,6 +124,7 @@ const messageVariants: Array<[string, string, string]> = [
 ];
 
 const stopReasons: Record<string, string> = {
+  "请求的航次尚未全部接入，已保留可用的结果。": "Some requested expeditions are unavailable. Available results have been retained.",
   "契约纠正次数已用尽；保留已完成结果。": "The input correction limit was reached. Completed results have been retained.",
   "分析时间或规划轮数预算已用尽；保留已完成结果。": "The analysis time or planning round limit was reached. Completed results have been retained.",
   "工具调用预算已用尽；保留已完成结果。": "The tool call limit was reached. Completed results have been retained.",

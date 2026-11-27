@@ -28,6 +28,10 @@
     "message": "输入值全部相同时，Spearman 相关系数没有定义。"
   },
   {
+    "code": "expedition_pending",
+    "message": "请求的航次尚未接入，无法提供该航次的统计。"
+  },
+  {
     "code": "insufficient_samples",
     "message": "Spearman 相关性计算至少需要三个数据完整的样本。"
   },
@@ -122,6 +126,10 @@
   {
     "code": "sampling_code_correspondence",
     "message": "按版本化作者编码规则精确匹配站位、水层、批次与原始过滤组，仅比较 DNA11 与 cDNA14。编码对应不证明同一提取物；不合并 WGA、重复或近似过滤组，不计算 RNA/DNA 活性。"
+  },
+  {
+    "code": "sampling_design_differs",
+    "message": "统计仅描述目录中的样本记录和已知站点。各航次的采样设计不同。"
   },
   {
     "code": "shared_genes",

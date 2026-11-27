@@ -46,3 +46,13 @@ test("community PLS targets and iteration-limit reasons use complete templates",
   assert.equal(resultCellValue("reason", {reason}, "en"), "NMDS did not converge within the budget of 250 iterations.");
   assert.equal(resultCellValue("reason", {reason}, "zh"), reason);
 });
+
+test("expedition rows display source and missing coverage without changing the original values", () => {
+  const row = { expedition: "tara_pacific", expedition_status: "pending", matched_samples: null, medium: "seawater" };
+  const original = structuredClone(row);
+  assert.equal(resultCellValue("expedition", row, "en"), "Tara Pacific");
+  assert.equal(resultCellValue("expedition_status", row, "en"), "Awaiting data");
+  assert.equal(resultCellValue("matched_samples", row, "en"), null);
+  assert.equal(resultCellValue("medium", row, "zh"), "海水");
+  assert.deepEqual(row, original);
+});

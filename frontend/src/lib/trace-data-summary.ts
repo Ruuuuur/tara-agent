@@ -18,7 +18,17 @@ export function summarizeDataFilters(name: string, filters: Record<string, unkno
       tags.push({ label, value: String(value) });
     }
   };
-  add("版本", query.dataset_version);
+  add("版本", query.dataset_version ?? query.snapshot_id);
+  if (name === "query_expedition_samples") {
+    const expeditions: Record<string, string> = {
+      tara_oceans: "Tara Oceans", tara_pacific: "Tara Pacific", tara_coral: "Tara Coral",
+    };
+    const display = Array.isArray(query.expeditions)
+      ? query.expeditions.map((value) => expeditions[String(value)] ?? String(value)).join(separator) : null;
+    add("航次", display);
+    if (typeof query.depth_min_m === "number") add("最浅深度（米）", query.depth_min_m);
+    if (typeof query.depth_max_m === "number") add("最深深度（米）", query.depth_max_m);
+  }
   const taxon = query.taxon ?? selection.taxon;
   add("类群", taxon === "Bacillariophyta" ? t("硅藻") : taxon);
   if (taxon === "Bacillariophyta") tags[tags.length - 1].detail = "Bacillariophyta";
@@ -57,6 +67,7 @@ export function summarizeDataFilters(name: string, filters: Record<string, unkno
 
 const datasetFiles: Record<string, string> = {
     context_general: "context_general.tsv", context_stat: "context_stat.tsv",
+    tara_pacific_samples: "TARA-PACIFIC_samples-provenance_20220131d.tsv",
     "18s_v4": "TARA-Oceans_18S-V4_dada2_table.tsv",
     "18s_v9": "TARA-Oceans_18S-V9_dada2_table.tsv",
     matou_taxonomy: "MATOU-v1.5.taxonomy.tsv.gz", matou_pfam: "MATOU-v1.5.pfam.gz",

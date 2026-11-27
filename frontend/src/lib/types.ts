@@ -4,12 +4,21 @@ export type DatasetStatus = {
   ready: boolean;
 };
 
+export type ExpeditionId = "tara_oceans" | "tara_pacific" | "tara_coral";
+
 export type HealthResponse = {
   status: "ok" | "degraded";
   data_ready: boolean;
   agent_ready: boolean;
   model: string;
   datasets: DatasetStatus[];
+  expeditions?: {
+    sources: Array<{
+      expedition: ExpeditionId;
+      status: "ready" | "pending";
+      source: { filename: string; sample_count: number } | null;
+    }>;
+  } | null;
   matou?: {
     dataset_version: string;
     taxon: string;

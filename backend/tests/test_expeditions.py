@@ -3,10 +3,15 @@
 import csv
 import hashlib
 import json
+from uuid import uuid4
 
+import httpx
 import pytest
 from starlette.testclient import TestClient
 
+from tara_agent.agent.conversation import build_analysis_reference
+from tara_agent.agent.models import ModelStreamDelta, RouteDecision, ToolName, ToolPlan
+from tara_agent.agent.multistep import AnalysisDecision, WorkflowSelection
 from tara_agent.analysis.expedition_samples import (
     ExpeditionQuery,
     query_expedition_samples,
@@ -16,6 +21,7 @@ from tara_agent.config import Settings
 from tara_agent.data import expedition_import
 from tara_agent.data.expedition_import import PACIFIC_COLUMNS, activate, prepare
 from tara_agent.data.expeditions import SAMPLE_SCHEMA, Expedition, ExpeditionSnapshot
+from tara_agent.data_service.app import create_app as create_data_service
 from tara_agent.mcp.http import HTTPSettings, build_app
 from tara_agent.mcp.transport import CATALOG_URI
 
@@ -250,3 +256,176 @@ def test_website_and_http_mcp_have_identical_response(dataset, processed):
         assert (
             api.post("/api/v1/expeditions/samples/query", json=oversized_offset).status_code == 422
         )
+
+
+class ExpeditionChatModel:
+    """固定模型决定，实际运行聊天、白名单、版本校验和科学查询。"""
+
+    name = "expedition-test-model"
+
+    async def route(self, question, context, tools):
+        capability = (
+            "taxon_abundance" if "Dinoflagellata" in question else "expedition_sample_query"
+        )
+        return RouteDecision(kind="analysis", rationale="Use the requested data.",
+                             capability_requirements=[capability])
+
+    async def plan(self, question, context, tools):
+        if "Dinoflagellata" in question:
+            assert ToolName.TAXON_ABUNDANCE in {tool.name for tool in tools}
+            return ToolPlan(tool_name="taxon_abundance", rationale="Oceans V9 abundance",
+                            arguments={"query": {"marker": "v9", "taxon": "Dinoflagellata"}})
+        assert [tool.name for tool in tools] == [ToolName.QUERY_EXPEDITION_SAMPLES]
+        if "TARA_TEST_001" in question:
+            query = {"expeditions": ["tara_pacific"], "sample_ids": ["TARA_TEST_001"]}
+        else:
+            query = {"expeditions": ["tara_oceans", "tara_pacific", "tara_coral"], "limit": 1}
+        return ToolPlan(tool_name="query_expedition_samples", rationale="Read sample records",
+                        arguments={"query": query})
+
+    async def stream_answer(self, question, plan, result, answer_language="zh"):
+        if plan.tool_name is ToolName.QUERY_EXPEDITION_SAMPLES:
+            assert answer_language == "en"
+            assert result["summaries"][0]["source"]["reference_url"].startswith("https://")
+            if "TARA_TEST_001" in question:
+                assert result["items"][0]["station_id"] != ""
+        yield ModelStreamDelta(kind="answer", content="Reported results from the selected data.")
+
+
+@pytest.mark.parametrize("remote", [False, True])
+def test_chat_queries_pacific_and_compares_expeditions(dataset, processed, tmp_path, remote):
+    root, version, _ = dataset
+    activate(root, version)
+    settings = Settings(environment="test", processed_data_dir=processed.processed_dir,
+                        expeditions_data_dir=root, _env_file=None)
+    transport = None
+    if remote:
+        token = "test-data-service-token-0123456789abcdef"
+        token_file = tmp_path / "token.txt"
+        token_file.write_text(token)
+        service = create_data_service(settings, token=token)
+        transport = httpx.ASGITransport(app=service)
+        settings = Settings(
+            environment="test", data_service_url="http://127.0.0.1:8008",
+            data_service_token_file=token_file, _env_file=None,
+        )
+
+    web = create_app(settings, agent_model=ExpeditionChatModel(), data_service_transport=transport)
+    with TestClient(web) as client:
+        catalog = client.get("/api/v1/health").raise_for_status().json()["expeditions"]
+        assert catalog["snapshot_id"] == version
+        sources = {item["expedition"]: item for item in catalog["sources"]}
+        assert sources["tara_pacific"]["status"] == "ready"
+        assert sources["tara_pacific"]["source"]["sample_count"] == 6
+        assert sources["tara_coral"]["status"] == "pending"
+        assert sources["tara_coral"]["source"] is None
+        sample = client.post("/api/v1/chat", json={
+            "question": "Where was Tara Pacific sample TARA_TEST_001 collected?"
+        }).raise_for_status().json()
+        assert sample["tool"]["name"] == ToolName.QUERY_EXPEDITION_SAMPLES
+        assert sample["result"]["snapshot_id"] == version
+        assert [(row["expedition"], row["sample_id"]) for row in sample["result"]["items"]] == [
+            ("tara_pacific", "TARA_TEST_001")
+        ]
+        reference = build_analysis_reference(uuid4(), sample)
+        assert reference is not None
+        [record] = reference.result_summary["returned_sample_records"]
+        assert record["expedition"] == "tara_pacific"
+        assert reference.tool_arguments["query"]["expeditions"] == ["tara_pacific"]
+
+        stream = client.post("/api/v1/chat/stream", json={
+            "question": "Compare the sample coverage of Tara Oceans, Tara Pacific and Tara Corals."
+        }).raise_for_status()
+        completed = next(
+            json.loads(line[6:])["response"] for line in stream.text.splitlines()
+            if line.startswith("data: ") and json.loads(line[6:])["event"] == "complete"
+        )
+        summaries = completed["result"]["summaries"]
+        assert [(r["expedition"], r["matched_samples"]) for r in summaries] == [
+            ("tara_oceans", 2), ("tara_pacific", 6), ("tara_coral", None),
+        ]
+        assert len(completed["result"]["items"]) == 1 and completed["result"]["page"]["total"] == 8
+        assert "partially completed" in completed["answer"]
+        assert "TARA-PACIFIC_samples-provenance_20220131d.tsv" in completed["sources"]
+
+        oceans = client.post("/api/v1/chat", json={
+            "question": "What is the relative abundance of Dinoflagellata in Oceans V9?"
+        }).raise_for_status().json()
+        assert oceans["tool"]["name"] == ToolName.TAXON_ABUNDANCE
+        assert oceans["result"]["marker"] == "v9"
+        assert oceans["result"]["observations"]
+
+    if remote:
+        with TestClient(service, headers={"Authorization": f"Bearer {token}"}) as data:
+            status = data.get("/health").raise_for_status().json()
+            assert status["expedition_snapshot_id"] == version
+            request = {
+                "tool_name": "query_expedition_samples", "arguments": {"query": {}},
+                "expected_code_sha256": status["code_sha256"],
+                "expected_generation": status["manifest"]["generation"],
+                "expected_expedition_snapshot_id": "exp-" + "0" * 24,
+            }
+            assert data.post("/call", json=request).status_code == 409
+
+
+def test_chat_does_not_substitute_oceans_when_expedition_data_not_configured(processed):
+    settings = Settings(environment="test", processed_data_dir=processed.processed_dir,
+                        _env_file=None)
+    with TestClient(create_app(settings, agent_model=ExpeditionChatModel())) as client:
+        result = client.post("/api/v1/chat", json={
+            "question": "List samples from Tara Pacific."
+        }).raise_for_status().json()
+    assert result["route"]["kind"] == "unsupported"
+    assert "not enabled" in result["answer"]
+    assert "tool" not in result and result["result"] == {}
+
+
+def test_multistep_chat_keeps_pacific_catalog_and_oceans_abundance_separate(dataset, processed):
+    class MixedModel(ExpeditionChatModel):
+        async def route(self, question, context, tools):
+            return RouteDecision(
+                kind="analysis", rationale="Two independent analyses.",
+                capability_requirements=["expedition_sample_query", "taxon_abundance"],
+            )
+
+        async def select_workflow(self, question, context, tools):
+            return WorkflowSelection(
+                workflow="multi_step", rationale="Use each data source for its own task.",
+                goals=["Pacific sample records", "Oceans V9 abundance"],
+            )
+
+        async def next_analysis_step(self, question, context, tools, steps, budget):
+            if len(steps) < 2:
+                name, query = [
+                    ("query_expedition_samples", {"expeditions": ["tara_pacific"], "limit": 1}),
+                    ("taxon_abundance", {"marker": "v9", "taxon": "Dinoflagellata"}),
+                ][len(steps)]
+                assert name in {tool.name for tool in tools}
+                return AnalysisDecision(action="tool", rationale="Run the requested query.",
+                                        call={"tool_name": name, "arguments": {"query": query}})
+            return AnalysisDecision(
+                action="finish", rationale="Both queries returned evidence.",
+                final_result_steps=[1, 2],
+                goal_checks=[
+                    {"goal_id": i, "status": "completed", "evidence_steps": [i],
+                     "reason": goal["description"]}
+                    for i, goal in enumerate(budget["goals"], start=1)
+                ],
+            )
+
+    root, version, _ = dataset
+    activate(root, version)
+    settings = Settings(environment="test", processed_data_dir=processed.processed_dir,
+                        expeditions_data_dir=root, _env_file=None)
+    with TestClient(create_app(settings, agent_model=MixedModel())) as client:
+        result = client.post("/api/v1/chat", json={"question": (
+            "List Tara Pacific sample records and report Dinoflagellata abundance in Oceans V9."
+        )}).raise_for_status().json()["result"]
+    assert result["status"] == "completed"
+    pacific, oceans = result["analysis_steps"]
+    assert pacific["result"]["summaries"][0]["expedition"] == "tara_pacific"
+    assert pacific["result"]["snapshot_id"] == version
+    assert oceans["result"]["marker"] == "v9"
+    assert "TARA-PACIFIC_samples-provenance_20220131d.tsv" not in (
+        oceans["result"]["metadata"]["provenance"]["source_datasets"]
+    )

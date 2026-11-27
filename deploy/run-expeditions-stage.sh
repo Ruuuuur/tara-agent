@@ -79,5 +79,5 @@ if [[ -d "$frontend/public" ]]; then
 fi
 HOSTNAME=127.0.0.1 PORT="$web_port" node "$frontend/.next/standalone/server.js" &
 pids+=("$!")
-printf 'Website http://127.0.0.1:%s/expeditions\nMCP http://127.0.0.1:%s/mcp\n' "$web_port" "$mcp_port"
+printf 'Website http://127.0.0.1:%s/\nMCP http://127.0.0.1:%s/mcp\n' "$web_port" "$mcp_port"
 wait -n "${pids[@]}"
