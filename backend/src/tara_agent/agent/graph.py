@@ -728,9 +728,10 @@ class TaraAgent:
                 tools,
             )
             decision = filter_analysis_references(state["context"], decision)
+            capabilities = decision.capability_requirements
             if (
                 decision.kind is RouteKind.ANALYSIS
-                and decision.capability_requirements == [AnalysisCapability.EXPEDITION_SAMPLE_QUERY]
+                and capabilities == [AnalysisCapability.EXPEDITION_SAMPLE_QUERY]
             ):
                 # 一旦判定为航次档案查询，旧 Oceans 工具不能替代所请求的数据来源。
                 tools = [tool for tool in tools if tool.name is ToolName.QUERY_EXPEDITION_SAMPLES]
@@ -744,6 +745,14 @@ class TaraAgent:
                         kind=RouteKind.UNSUPPORTED, rationale=message, response=message,
                         usage=decision.usage,
                     )
+            elif (
+                decision.kind is RouteKind.ANALYSIS
+                and capabilities
+                and AnalysisCapability.EXPEDITION_SAMPLE_QUERY not in capabilities
+            ):
+                # 旧工具能按海区名等字段查询；航次档案不能拿猜测的坐标代替这些条件。
+                tools = [tool for tool in tools
+                         if tool.name is not ToolName.QUERY_EXPEDITION_SAMPLES]
             observation.finish(
                 ObservationUpdate(
                     output_data=decision.model_dump(mode="json", exclude={"usage"}),

@@ -273,6 +273,7 @@ class ExpeditionChatModel:
     async def plan(self, question, context, tools):
         if "Dinoflagellata" in question:
             assert ToolName.TAXON_ABUNDANCE in {tool.name for tool in tools}
+            assert ToolName.QUERY_EXPEDITION_SAMPLES not in {tool.name for tool in tools}
             return ToolPlan(tool_name="taxon_abundance", rationale="Oceans V9 abundance",
                             arguments={"query": {"marker": "v9", "taxon": "Dinoflagellata"}})
         assert [tool.name for tool in tools] == [ToolName.QUERY_EXPEDITION_SAMPLES]

@@ -124,7 +124,7 @@ CAPABILITY_PROFILE = {
     ],
 }
 
-ROUTER_PROMPT_RESOURCE = _resource("prompt.request_router", "1.12.1", ROUTER_SYSTEM_PROMPT)
+ROUTER_PROMPT_RESOURCE = _resource("prompt.request_router", "1.12.2", ROUTER_SYSTEM_PROMPT)
 PLANNER_PROMPT_RESOURCE = _resource("prompt.tool_planner", "1.14.1", PLANNER_SYSTEM_PROMPT)
 ANSWER_PROMPT_RESOURCE = _resource("prompt.analysis_answer", "1.12.0", ANSWER_SYSTEM_PROMPT)
 SELECTOR_PROMPT_RESOURCE = _resource(
