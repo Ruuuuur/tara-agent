@@ -280,3 +280,19 @@ class TraceSpan(TimestampMixin, Base):
     attributes: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict, server_default=text("'{}'::jsonb")
     )
+
+
+class FeedbackExperience(TimestampMixin, Base):
+    """个人分析经验；评价和状态变更保留在同一版本记录中。"""
+
+    __tablename__ = "feedback_experiences"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    source_trace_id: Mapped[UUID] = mapped_column(ForeignKey("agent_traces.id", ondelete="CASCADE"))
+    feedback: Mapped[str] = mapped_column(Text)
+    guidance: Mapped[str] = mapped_column(Text)
+    keywords: Mapped[list] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    evaluations: Mapped[list] = mapped_column(JSONB, default=list)
+    history: Mapped[list] = mapped_column(JSONB, default=list)

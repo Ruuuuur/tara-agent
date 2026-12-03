@@ -364,3 +364,8 @@ API、进程内 MCP 与远程数据服务使用相同的契约和统一 Trace。
 ## 跨航次样本查询
 
 Tara Oceans 与 Tara Pacific 的目录和样本统计共用离线版本快照。配置 `TARA_EXPEDITIONS_DATA_DIR` 后，现有聊天可通过 `query_expedition_samples` 查询单个航次或按相同条件比较多个航次的采样档案；独立 HTTP MCP 使用 `TARA_MCP_EXPEDITIONS_DATA_DIR`。可在同一快照中可选导入 Pacific 宏基因组 mOTU 丰度，由 `query_pacific_microbiome` 查询。原始来源、入库、隔离启动及 Coral 更新见 [部署说明](../deploy/EXPEDITIONS.md)。
+Tara Oceans 与 Tara Pacific 的目录和样本统计共用离线版本快照。配置 `TARA_EXPEDITIONS_DATA_DIR` 后，现有聊天可通过 `query_expedition_samples` 查询单个航次或按相同条件比较多个航次的采样档案；独立 HTTP MCP 使用 `TARA_MCP_EXPEDITIONS_DATA_DIR`。当前只包含 Pacific 采样元数据。原始来源、入库、隔离启动及 Coral 更新见 [部署说明](../deploy/EXPEDITIONS.md)。
+
+## 分析经验
+
+登录用户可以针对已完成的工具分析提交反馈，由模型提炼候选建议。用户审核启用后，相关问题按关键词匹配已启用的个人经验，并在新 Trace 记录加载的建议。使用 Alembic 迁移 20261116_08 创建经验表。

@@ -10,6 +10,7 @@ def test_persistence_metadata_contains_auth_and_trace_tables() -> None:
         "auth_sessions",
         "chat_messages",
         "chat_sessions",
+        "feedback_experiences",
         "trace_spans",
         "users",
     }

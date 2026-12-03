@@ -33,12 +33,14 @@ import { chartKindLabels, chartSummary } from "@/lib/artifact-summary";
 import { artifactChoices, type ArtifactChoice } from "@/lib/artifact-presentation";
 import { processPresentation } from "@/lib/process-presentation";
 import { ConversationNavigation } from "@/components/conversation-navigation";
+import { AnswerFeedback } from "@/components/answer-feedback";
 import { AvailableData } from "@/components/available-data";
 import { ResponseCardGroup, useResponseCard } from "@/components/response-card-group";
 import { QuestionSuggestions } from "@/components/question-suggestions";
 import { ProjectIntro } from "@/components/project-intro";
 import { SessionSidebar } from "@/components/session-sidebar";
 import { apiBaseUrl, getSession, readApiError } from "@/lib/api";
+import { conversationHref, experiencesHref, sessionFromSearch } from "@/lib/conversation-location";
 import { formatDateTime } from "@/lib/format";
 import { formatQuotedQuestion, parseQuotedQuestion, quotePreview, type AnswerQuote } from "@/lib/quoted-question";
 import type {
@@ -86,10 +88,11 @@ export function ChatWorkspace() {
   const [loadingSession, setLoadingSession] = useState(false);
   const [busy, setBusy] = useState(false);
   const runSequence = useRef(0);
+  const historyRequest = useRef<AbortController | null>(null);
   const followOutput = useRef(true);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const quoteTooLong = formatQuotedQuestion(question, quote).length > 2000;
-  const canSubmit = question.trim().length > 0 && !busy && !quoteTooLong;
+  const canSubmit = question.trim().length > 0 && !busy && !loadingSession && !quoteTooLong;
   const latestRun = runs[runs.length - 1];
   const indexedRuns = runs.filter((run) => !run.historyLoadFailed);
   const latestTracedRun = [...runs].reverse().find((run) => run.traceId);
@@ -120,9 +123,28 @@ export function ChatWorkspace() {
     return () => cancelAnimationFrame(frame);
   }, [runs]);
 
+  useEffect(() => {
+    // URL 是当前会话的唯一导航状态；返回或刷新均从持久化消息恢复。
+    function restore() {
+      const id = sessionFromSearch(window.location.search);
+      if (id) void selectSession(id, false);
+      else startNewSession(false);
+    }
+    restore();
+    window.addEventListener("popstate", restore);
+    return () => { window.removeEventListener("popstate", restore); historyRequest.current?.abort(); };
+  }, []);
+
+  function writeSessionLocation(id: string | undefined, push = false) {
+    const href = conversationHref(id);
+    if (window.location.pathname + window.location.search === href) return;
+    if (push) window.history.pushState(window.history.state, "", href);
+    else window.history.replaceState(window.history.state, "", href);
+  }
+
   async function submit(nextQuestion: string) {
     const normalized = formatQuotedQuestion(nextQuestion, quote);
-    if (!nextQuestion.trim() || normalized.length > 2000 || busy) {
+    if (!nextQuestion.trim() || normalized.length > 2000 || busy || loadingSession) {
       return;
     }
     // 仅用于当前页面的临时行标识；校内 HTTP 下不能依赖安全上下文 UUID 接口。
@@ -168,6 +190,7 @@ export function ChatWorkspace() {
     const handleEvent = (event: AgentStreamEvent) => {
       if (event.event === "run_started" && event.session_id) {
         setSessionId(event.session_id);
+        writeSessionLocation(event.session_id);
       }
       if (event.event === "complete" || event.event === "error") {
         setHistoryVersion((current) => current + 1);
@@ -228,7 +251,10 @@ export function ChatWorkspace() {
     window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
   }
 
-  function startNewSession() {
+  function startNewSession(updateLocation = true) {
+    historyRequest.current?.abort();
+    setLoadingSession(false);
+    if (updateLocation) writeSessionLocation(undefined, true);
     followOutput.current = true;
     setSessionId(undefined);
     setRuns([]);
@@ -257,22 +283,29 @@ export function ChatWorkspace() {
     }
   }
 
-  async function selectSession(nextSessionId: string) {
-    if (busy || loadingSession || nextSessionId === sessionId) {
+  async function selectSession(nextSessionId: string, updateLocation = true) {
+    if (updateLocation && (busy || loadingSession || nextSessionId === sessionId)) {
       return;
     }
+    historyRequest.current?.abort();
+    const controller = new AbortController();
+    historyRequest.current = controller;
     setLoadingSession(true);
     followOutput.current = false;
     try {
-      const session = await getSession(nextSessionId);
+      const session = await getSession(nextSessionId, controller.signal);
+      if (controller.signal.aborted) return;
+      if (updateLocation) writeSessionLocation(session.id, true);
       setSessionId(session.id);
       setRuns(runsFromSession(session));
       window.scrollTo({ top: 0, behavior: "auto" });
     } catch (error) {
+      if (controller.signal.aborted) return;
+      setSessionId(undefined);
       const message = error instanceof Error ? error.message : "无法加载对话";
       setRuns([failedHistoryRun(nextSessionId, message)]);
     } finally {
-      setLoadingSession(false);
+      if (!controller.signal.aborted) setLoadingSession(false);
     }
   }
 
@@ -282,7 +315,7 @@ export function ChatWorkspace() {
         activeSessionId={sessionId}
         refreshVersion={historyVersion}
         disabled={busy || loadingSession}
-        onNewSession={startNewSession}
+        onNewSession={() => startNewSession()}
         onSelectSession={(id) => void selectSession(id)}
         onSessionsDeleted={handleSessionsDeleted}
       />
@@ -296,6 +329,7 @@ export function ChatWorkspace() {
           <div className="topbar-actions">
             <AvailableData />
             <LanguageToggle />
+            <a className="topbar-trace-link" href={experiencesHref(sessionId)}>{t("管理经验")}</a>
             {currentTraceHref ? (
             <Link
               className="topbar-trace-link"
@@ -313,7 +347,8 @@ export function ChatWorkspace() {
         <div className={`conversation${!loadingSession && runs.length === 0 ? " conversation-empty" : ""}`} aria-live="polite">
           {loadingSession ? <div className="workspace-loading"><LoaderCircle className="spin" />{t("正在加载对话…")}</div> : null}
           {!loadingSession && runs.length === 0 ? <EmptyState onExample={submit} /> : null}
-          {runs.map((run, index) => <AnalysisRun key={run.id} run={run} turn={index + 1} onQuote={quoteAnswer} />)}
+          {runs.map((run, index) => <AnalysisRun key={run.id} run={run} turn={index + 1} onQuote={quoteAnswer}
+ />)}
         </div>
 
         {!loadingSession && indexedRuns.length > 0 ? (
@@ -407,6 +442,7 @@ function AnalysisRun({ run, turn, onQuote }: {
             {run.streamedReasoning ? (
               <ReasoningPanel reasoning={run.streamedReasoning} active={reasoningActive} />
             ) : null}
+            {run.response?.loaded_experiences?.length ? <details className="loaded-experiences"><summary>{t("本轮已加载 {0} 条经验", [run.response.loaded_experiences.length])}</summary><p>{t("已传入模型上下文，不等于工具已执行全部建议。")}</p>{run.response.loaded_experiences.map(item => <p key={item.id}>{item.guidance}</p>)}</details> : null}
             {answer ? (
               <AnswerPanel
                 answer={answer}
@@ -621,12 +657,14 @@ function AnswerPanel({
     <>
       {!active ? (
         <div className="answer-quote-action">
+
           <span>{selection ? t("已选中回答片段，可以引用后追问。") : t("选中回答中的文字，再点击引用；未选中时引用回答开头。")}</span>
           <button type="button" onClick={() => { onQuote(selection || answer.slice(0, 700), traceId); setSelection(""); }}>
             {t(selection ? "引用所选内容追问" : "引用这条回答追问")}
           </button>
         </div>
       ) : null}
+      {!active && analysis && traceId ? <AnswerFeedback traceId={traceId} /> : null}
       <DisclosureSection
       className="answer-panel"
       icon={<FileText size={16} />}

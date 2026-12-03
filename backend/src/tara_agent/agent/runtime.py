@@ -7,11 +7,14 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import select
+
 from tara_agent import __version__
 from tara_agent.agent.conversation import (
     build_analysis_reference,
     build_conversation_context,
 )
+from tara_agent.agent.experience import applicable_experiences
 from tara_agent.agent.graph import TaraAgent
 from tara_agent.agent.models import (
     AgentResponse,
@@ -22,6 +25,7 @@ from tara_agent.agent.workflow import WorkflowTaskEvent
 from tara_agent.observability.contracts import ObservationKind, ObservationUpdate
 from tara_agent.observability.execution import TraceObservationEvent
 from tara_agent.observability.recorder import TraceRecorder
+from tara_agent.persistence.models import AgentTrace, FeedbackExperience
 from tara_agent.persistence.repositories import AgentRunRepository, StartedRun
 
 
@@ -50,12 +54,38 @@ class PersistentAgentRunner:
             model_name=self.agent.model.name,
             model_parameters=model_parameters,
         )
-        return PersistentAgentRun(
+        execution = PersistentAgentRun(
             agent=self.agent,
             repository=self.repository,
             run=run,
             question=question,
         )
+        execution.experience_load_started_at = datetime.now(UTC)
+        async with self.repository.database.session() as session:
+            rows = list(
+                (
+                    await session.execute(
+                        select(FeedbackExperience, AgentTrace.output_data)
+                        .join(AgentTrace, AgentTrace.id == FeedbackExperience.source_trace_id)
+                        .where(
+                            FeedbackExperience.user_id == user_id,
+                            FeedbackExperience.status == "active",
+                        )
+                        .order_by(FeedbackExperience.created_at.desc())
+                        .limit(100)
+                    )
+                ).all()
+            )
+            records = [row[0] for row in rows]
+            source_tools = {
+                row[0].id: ((row[1] or {}).get("tool") or {}).get("name") for row in rows
+            }
+            execution.context.learned_experiences = applicable_experiences(
+                records, question, source_tools
+            )
+        execution.experience_candidate_count = len(records)
+        execution.experience_load_ended_at = datetime.now(UTC)
+        return execution
 
     async def run(
         self,
@@ -88,6 +118,9 @@ class PersistentAgentRun:
         self.repository = repository
         self.run_record = run
         self.question = question
+        self.experience_load_started_at: datetime | None = None
+        self.experience_load_ended_at: datetime | None = None
+        self.experience_candidate_count = 0
         analysis_references = []
         for trace in run.analysis_traces:
             reference = build_analysis_reference(trace.trace_id, trace.response_data)
@@ -124,6 +157,36 @@ class PersistentAgentRun:
                 },
             ),
         )
+        if self.experience_load_started_at is not None:
+            # 检索先于模型执行，记录实际起止时间；不补造历史检索或模型遵循结果。
+            experience_span_id = await recorder.start_observation(
+                "加载分析经验",
+                ObservationKind.SERVICE,
+                parent_span_id=root_id,
+                started_at=self.experience_load_started_at,
+                details=ObservationUpdate(
+                    input_data={"question": self.question, "status_filter": "active"},
+                    attributes={
+                        "operation": "experience_retrieval",
+                        "scope": "current_user",
+                        "selection_limit": 3,
+                    },
+                ),
+            )
+            await recorder.finish_observation(
+                experience_span_id,
+                ended_at=self.experience_load_ended_at,
+                details=ObservationUpdate(
+                    output_data={
+                        "candidate_count": self.experience_candidate_count,
+                        "loaded_count": len(self.context.learned_experiences),
+                        "loaded_experiences": self.context.learned_experiences,
+                        "summary": "已加载匹配经验供模型参考"
+                        if self.context.learned_experiences
+                        else "未匹配到已采用经验",
+                    }
+                ),
+            )
         task_span_ids: dict[str, UUID] = {}
         operation_span_ids: dict[str, UUID] = {}
         yield AgentStreamEvent(
@@ -159,6 +222,7 @@ class PersistentAgentRun:
 
                 response = event.response.model_copy(
                     update={
+                        "loaded_experiences": self.context.learned_experiences,
                         "session_id": self.run_record.session_id,
                         "trace_id": self.run_record.trace_id,
                         "message_id": self.run_record.assistant_message_id,
@@ -301,9 +365,7 @@ class PersistentAgentRun:
         try:
             span_id = operation_span_ids.pop(event.observation_id)
         except KeyError as error:
-            raise RuntimeError(
-                f"Trace 操作缺少开始事件: {event.observation_id}"
-            ) from error
+            raise RuntimeError(f"Trace 操作缺少开始事件: {event.observation_id}") from error
 
         if event.phase == "completed":
             await recorder.finish_observation(

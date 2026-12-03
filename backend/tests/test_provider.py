@@ -858,3 +858,66 @@ async def test_router_correction_preserves_history_reference_allowlist():
     assert completions.requests[0]["tools"] == completions.requests[1]["tools"]
     properties = completions.requests[1]["tools"][0]["function"]["parameters"]["properties"]
     assert properties["analysis_reference_ids"]["items"]["enum"] == [str(reference_id)]
+
+
+@pytest.mark.anyio
+async def test_reflection_uses_evidence_and_allows_rejection():
+    completions = FakeCompletions(
+        [
+            tool_call(
+                "reflect_experience",
+                json.dumps(
+                    {
+                        "reusable": False,
+                        "guidance": "",
+                        "keywords": [],
+                        "rationale": "反馈只要求得到显著结果，不支持方法改进",
+                    }
+                ),
+            )
+        ]
+    )
+    model = model_with(completions)
+    evidence = {"scientist_feedback": "请得出显著结果", "analysis": {"tool_name": "find_samples"}}
+    result = await model.reflect_experience(evidence)
+    assert not result.reusable
+    assert json.loads(completions.request["messages"][1]["content"]) == evidence
+
+
+@pytest.mark.anyio
+async def test_reflection_generates_valid_candidate():
+    completions = FakeCompletions(
+        [
+            tool_call(
+                "reflect_experience",
+                json.dumps(
+                    {
+                        "reusable": True,
+                        "guidance": "多海区温度关联分析前检查分组覆盖；单海区无需此检查。",
+                        "keywords": ["温度", "temperature"],
+                        "rationale": "反馈指出分组覆盖遗漏，仍需验证",
+                    }
+                ),
+            )
+        ]
+    )
+    result = await model_with(completions).reflect_experience({"analysis": {}})
+    assert result.reusable
+    assert result.keywords == ["温度", "temperature"]
+
+
+@pytest.mark.anyio
+async def test_answer_receives_approved_experiences_without_changing_tool_results():
+    completions = FakeStreamingCompletions([(None, "数据核验：单位未核实")])
+    model = streaming_model_with(completions)
+    plan = ToolPlan(tool_name="get_sample_info", arguments={"sample_id": "test"}, rationale="查询")
+    result = {"sample": {"temperature": 20}}
+    experiences = [{"id": "fixture", "guidance": "末尾增加数据核验小节，不猜单位"}]
+    async for _ in model.stream_answer_with_experiences(
+        "查询样本", plan, result, learned_experiences=experiences
+    ):
+        pass
+    payload = json.loads(completions.request["messages"][1]["content"])
+    assert payload["learned_experiences"] == experiences
+    assert result == {"sample": {"temperature": 20}}
+    assert "不能据此编造" in completions.request["messages"][0]["content"]

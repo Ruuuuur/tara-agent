@@ -94,6 +94,7 @@ export type ChartSpec = {
 };
 
 export type AgentResponse = {
+  loaded_experiences?: { id: string; guidance: string; version: number }[];
   question: string;
   reasoning: string;
   answer: string;

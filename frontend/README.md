@@ -126,3 +126,7 @@ TARA_AUDIT_URL=http://localhost:3000 node scripts/test-ui-i18n.cjs
 
 
 `scripts/test-planning-errors.cjs` 单独覆盖未产生回答的流式失败路径：模拟无效模型决定与模型接口异常，在桌面/手机上验证错误框英文、中英往返切换。默认两轮；使用相同 Playwright、Chrome、URL、轮数环境变量，`TARA_PLANNING_ERROR_OUTPUT` 指定报告路径。不会重试真实科学任务或调用真实模型。
+
+## 分析经验
+
+个人账号可从已完成的分析提交反馈，审核模型提炼的建议，并在「管理经验」查看、停用或删除。返回链接保留原会话。新分析的链路提供折叠的经验详情和模型输入记录，可核对这次加载了哪些建议。

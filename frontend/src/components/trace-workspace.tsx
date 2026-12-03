@@ -22,6 +22,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { getSessionTrace, listSessionTraces } from "@/lib/api";
+import { traceExperienceEvidence } from "@/lib/trace-experiences";
 import { formatDateTime, formatDuration } from "@/lib/format";
 import { sourceGroups, summarizeDataFilters } from "@/lib/trace-data-summary";
 import { DataSourceList } from "@/components/artifact-heading";
@@ -110,7 +111,7 @@ export function TraceWorkspace({ sessionId, initialTraceId }: TraceWorkspaceProp
     <div className="trace-shell">
       <aside className="trace-list-panel">
         <div className="trace-page-toolbar">
-        <Link className="trace-back-link" href="/"><ArrowLeft size={15} />{t("返回对话")}</Link>
+        <Link className="trace-back-link" href={`/?session_id=${encodeURIComponent(sessionId)}`}><ArrowLeft size={15} />{t("返回对话")}</Link>
         <LanguageToggle />
         </div>
         <div className="trace-list-heading">
@@ -210,6 +211,8 @@ function TraceDetailView({ trace }: { trace: TraceDetail }) {
         <SummaryItem label="Trace ID" value={shortId(trace.id)} mono />
       </section>
 
+      <ExperienceOverview trace={trace} onSelectSpan={setSelectedSpanId} />
+
       <AnalysisOverview trace={trace} />
 
       {trace.error_message ? (
@@ -223,6 +226,7 @@ function TraceDetailView({ trace }: { trace: TraceDetail }) {
       >
         {trace.spans.length > 0 ? (
           <div
+            id="experience-execution-tree"
             ref={workbenchRef}
             className={`trace-workbench${resizing ? " resizing" : ""}`}
             style={workbenchStyle}
@@ -285,6 +289,28 @@ function TraceDetailView({ trace }: { trace: TraceDetail }) {
       </TraceSection>
     </div>
   );
+}
+
+function ExperienceOverview({ trace, onSelectSpan }: { trace: TraceDetail; onSelectSpan: (id: string) => void }) {
+  const { t } = useLanguage();
+  const evidence = traceExperienceEvidence(trace);
+  return <TraceSection icon={<Bot size={17} />} title={t("本轮经验复用")}
+    description={t("展示实际加载的规则和模型输入记录，不代表建议已经执行或验证有效")}>
+    {evidence.loaded === undefined ? <p className="trace-experience-note">{t("这条链路未保存经验加载记录，不能据此判断是否使用。请查看更新后的新分析。")}</p>
+      : evidence.loaded.length === 0 ? <p className="trace-experience-note">{t("本轮未加载经验。请检查经验是否已采用，以及问题是否符合适用条件。")}</p>
+      : <><p className="trace-experience-count">{t("本轮已加载 {0} 条经验", [evidence.records.length])}</p><details className="trace-experience-fold"><summary>{t("查看具体经验与来源")}</summary>{evidence.records.map((item, index) => <article className="trace-experience-record" key={item.id}>
+        <header><strong>{t("经验 {0}", [index + 1])}</strong><span className="trace-experience-badge">{t(item.answerSpanId ? "已传入回答模型" : "已加载 · 未记录传入回答模型")}</span></header>
+        <p className="trace-experience-rule">{item.guidance}</p>
+        <dl><div><dt>{t("匹配原因")}</dt><dd>{t(item.match_reason === "source_task" ? "当前问题与来源分析属于样本信息查询任务" : item.match_reason === "keyword" ? "当前问题命中经验适用关键词" : "旧记录未保存匹配原因")}</dd></div>
+        {item.keywords?.length ? <div><dt>{t("适用关键词")}</dt><dd>{item.keywords.join("、")}</dd></div> : null}
+        <div><dt>{t("经验编号")}</dt><dd><code>{item.id}</code>{item.version ? ` · v${item.version}` : ""}</dd></div>
+        {item.source_trace_id ? <div><dt>{t("来源分析")}</dt><dd><code>{item.source_trace_id}</code></dd></div> : null}</dl>
+        {item.answerSpanId ? <button type="button" onClick={() => {
+          onSelectSpan(item.answerSpanId!);
+          document.getElementById("experience-execution-tree")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}>{t("查看对应模型输入")} →</button> : null}
+      </article>)}<p className="trace-experience-note">{t("传入模型只证明它收到了建议。计算是否执行，要核对工具节点；输出是否遵循，要对照实际回答。")}</p></details></>}
+  </TraceSection>;
 }
 
 function AnalysisOverview({ trace }: { trace: TraceDetail }) {
@@ -510,6 +536,7 @@ function SpanDetail({ span }: { span: TraceSpan }) {
         {span.total_tokens !== null ? <Fact label="Token" value={t("{0}  输入 {1}  输出 {2}", [span.total_tokens.toLocaleString(), span.input_tokens ?? 0, span.output_tokens ?? 0])} /> : null}
         <Fact label={t("重试次数")} value={String(span.retry_count)} />
       </div>
+      {span.attributes.operation === "experience_retrieval" ? <ExperienceNodeDetail span={span} /> : null}
       {Object.keys(span.filters).length > 0 ? <KeyValues title={t("筛选条件")} value={span.filters} /> : null}
       {span.marker ? <KeyValues title={t("分析对象")} value={{ marker: span.marker }} /> : null}
       {span.sample_count !== null ? <FactBlock label={t("样本数")} value={span.sample_count.toLocaleString()} /> : null}
@@ -526,6 +553,21 @@ function SpanDetail({ span }: { span: TraceSpan }) {
       </div>
     </article>
   );
+}
+
+function ExperienceNodeDetail({ span }: { span: TraceSpan }) {
+  const { t } = useLanguage();
+  const evidence = traceExperienceEvidence({ input_data: null, output_data: span.output_data, spans: [] });
+  return <section className="trace-experience-record" aria-label={t("经验加载结果")}>
+    <h4>{t("经验加载结果")}</h4>
+    {span.status === "running" ? <p>{t("正在读取当前账号已采用的经验…")}</p>
+      : <><p>{t("读取已采用经验 {0} 条，本轮加载 {1} 条", [Number(span.output_data?.candidate_count ?? 0), evidence.records.length])}</p>
+        {evidence.records.length === 0 ? <p className="trace-experience-note">{t("本轮未匹配到已采用经验。")}</p> : evidence.records.map((item, index) => <details className="trace-experience-fold" key={item.id}>
+          <summary>{t("查看经验 {0}", [index + 1])}</summary><p className="trace-experience-rule">{item.guidance}</p>
+          <p className="trace-experience-note">{t("匹配原因")}：{t(item.match_reason === "source_task" ? "匹配来源任务类型" : item.match_reason === "keyword" ? "命中适用关键词" : "未记录")}</p>
+          <p className="trace-experience-note">{t("来源分析")}：{item.source_trace_id || "—"}</p>
+        </details>)}<p className="trace-experience-note">{t("此节点记录加载过程。是否传入回答模型，可在“生成分析回答”节点核对；是否执行建议，需查看工具结果。")}</p></>}
+  </section>;
 }
 
 function SummaryItem({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {

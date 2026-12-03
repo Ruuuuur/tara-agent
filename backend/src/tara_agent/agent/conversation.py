@@ -89,6 +89,7 @@ def conversation_context_payload(context: ConversationContext) -> dict[str, Any]
 
     return {
         "answer_language": context.answer_language,
+        "learned_experiences": context.learned_experiences,
         "messages": [
             {"role": message.role, "content": message.content} for message in context.messages
         ],
@@ -228,6 +229,7 @@ def planning_context(
     return ConversationContext(
         answer_language=context.answer_language,
         messages=context.messages,
+        learned_experiences=context.learned_experiences,
         analysis_references=[
             references_by_id[trace_id] for trace_id in decision.analysis_reference_ids
         ],

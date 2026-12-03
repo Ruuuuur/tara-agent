@@ -636,9 +636,9 @@ class TaraAgent:
                         update={
                             "title": f"步骤 {record['step_id']} · {chart.title}",
                             # 工具明确标记的最终产物不随外层步骤降为中间结果。
-                            "result_role": record["result"].get("artifact_roles", {}).get(
-                                chart.artifact_key, record["result_role"]
-                            ),
+                            "result_role": record["result"]
+                            .get("artifact_roles", {})
+                            .get(chart.artifact_key, record["result_role"]),
                         }
                     )
                 )
@@ -900,6 +900,12 @@ class TaraAgent:
         answer_parts: list[str] = [heading]
         writer(AgentStreamEvent(event="answer_delta", delta=heading).model_dump(mode="json"))
         answer_usage = None
+        experience_answer = getattr(self.model, "stream_answer_with_experiences", None)
+        answer_options = {"answer_language": state["context"].answer_language}
+        answer_stream = self.model.stream_answer
+        if state["context"].learned_experiences and callable(experience_answer):
+            answer_stream = experience_answer
+            answer_options["learned_experiences"] = state["context"].learned_experiences
         with (
             bind_workflow_trace(runtime),
             observe(
@@ -911,17 +917,18 @@ class TaraAgent:
                         "answer_language": state["context"].answer_language,
                         "plan": state["plan"].model_dump(mode="json", exclude={"usage"}),
                         "tool_result": state["result"],
+                        "learned_experiences": answer_options.get("learned_experiences", []),
                     },
                     attributes={"resources": [ANSWER_PROMPT_RESOURCE.trace_data()]},
                     **self._model_details("answer"),
                 ),
             ) as observation,
         ):
-            async for delta in self.model.stream_answer(
+            async for delta in answer_stream(
                 state["question"],
                 state["plan"],
                 state["result"],
-                answer_language=state["context"].answer_language,
+                **answer_options,
             ):
                 if delta.kind == "usage":
                     answer_usage = delta.usage
@@ -1123,6 +1130,4 @@ def _selected_tool_resource(
     for tool, resource in zip(tools, resources, strict=True):
         if tool.name is plan.tool_name:
             return resource
-    raise AgentToolError(
-        f"当前数据服务未启用工具 {plan.tool_name.value}，请检查服务器数据配置。"
-    )
+    raise AgentToolError(f"当前数据服务未启用工具 {plan.tool_name.value}，请检查服务器数据配置。")

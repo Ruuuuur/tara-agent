@@ -327,3 +327,44 @@ def test_persistent_follow_up_restores_language_from_saved_messages(previous, qu
         question=question,
     )
     assert execution.context.answer_language == expected
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("with_experience", [True, False])
+async def test_experience_loading_is_a_real_child_span_with_snapshot(with_experience):
+    repository = RuntimeRepository()
+    started = datetime.now(UTC)
+    run = StartedRun(
+        session_id=uuid4(),
+        trace_id=uuid4(),
+        user_message_id=uuid4(),
+        assistant_message_id=uuid4(),
+        started_at=started,
+    )
+    execution = PersistentAgentRun(
+        agent=cast(Any, DirectResponseAgent()),
+        repository=cast(Any, repository),
+        run=run,
+        question="查询样本",
+    )
+    execution.experience_load_started_at = started
+    execution.experience_load_ended_at = datetime.now(UTC)
+    execution.experience_candidate_count = 1
+    execution.context.learned_experiences = (
+        [{"id": "fixture", "guidance": "检查单位", "match_reason": "source_task"}]
+        if with_experience
+        else []
+    )
+    _ = [event async for event in execution.stream()]
+    spans = list(repository.spans.values())
+    root = next(span for span in spans if span.parent_span_id is None)
+    load = next(
+        span for span in spans if span.attributes.get("operation") == "experience_retrieval"
+    )
+    assert load.parent_span_id == root.id
+    assert load.trace_id == root.trace_id
+    assert load.status == "completed"
+    assert load.started_at == started
+    assert load.ended_at == execution.experience_load_ended_at
+    assert load.output_data["loaded_count"] == int(with_experience)
+    assert load.output_data["loaded_experiences"] == execution.context.learned_experiences

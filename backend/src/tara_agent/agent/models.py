@@ -101,6 +101,7 @@ class ConversationContext(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    learned_experiences: list[dict[str, Any]] = Field(default_factory=list, max_length=3)
     answer_language: AnswerLanguage = "zh"
     messages: list[ConversationMessage] = Field(default_factory=list, max_length=8)
     analysis_references: list[AnalysisReference] = Field(default_factory=list)
@@ -233,6 +234,7 @@ class ToolTrace(BaseModel):
 
 class AgentResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    loaded_experiences: list[dict[str, Any]] = Field(default_factory=list, max_length=3)
 
     question: str
     reasoning: str

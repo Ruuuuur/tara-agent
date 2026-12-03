@@ -21,6 +21,7 @@ from tara_agent.api.routes import (
     suggestions_router,
 )
 from tara_agent.api.routes.expeditions import router as expeditions_router
+from tara_agent.api.routes.experiences import router as experiences_router
 from tara_agent.api.warmup import warm_up
 from tara_agent.auth import AuthService
 from tara_agent.config import Settings, get_settings
@@ -157,6 +158,7 @@ def create_app(
             allow_headers=["*"],
         )
 
+    application.include_router(experiences_router, prefix=runtime_settings.api_prefix)
     application.include_router(expeditions_router, prefix=runtime_settings.api_prefix)
     application.include_router(health_router, prefix=runtime_settings.api_prefix)
     application.include_router(auth_router, prefix=runtime_settings.api_prefix)
