@@ -13,6 +13,7 @@ const analyses: Record<string, string> = {
   diversity_analysis: "样本中的生物多样性",
   environment_association: "环境条件与类群丰度的关系",
   find_samples: "符合条件的样本",
+  query_pacific_microbiome: "Tara Pacific 微生物相对丰度和检出率",
   query_expedition_samples: "各航次的采样记录和站点覆盖",
   get_sample_info: "样本的采集和环境信息",
   find_taxa: "目标类群的分类与出现记录",

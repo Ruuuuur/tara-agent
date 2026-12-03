@@ -6,6 +6,8 @@ import ts from "typescript";
 import { translateLabel, translateUi } from "../src/lib/i18n";
 import { resultCellValue } from "../src/lib/result-cell-value";
 import { processPresentation } from "../src/lib/process-presentation";
+import { translateSuggestionQuestion } from "../src/lib/suggestion-question";
+import { warningMessage } from "../src/lib/warning-message";
 import { artifactTitle } from "../src/lib/artifact-presentation";
 import catalog from "./fixtures/backend-display-messages.json";
 
@@ -51,4 +53,17 @@ test("unknown data and object-property names are preserved by both exact transla
     assert.equal(translateUi(text, "en"), text);
     assert.equal(translateLabel(text, "en"), text);
   }
+});
+
+test("Pacific profiles use the answer language for habitats, tables and data notes", () => {
+  assert.equal(resultCellValue("habitat", {habitat: "reef_water"}, "zh"), "礁区海水");
+  assert.equal(resultCellValue("habitat", {habitat: "reef_water"}, "en"), "Reef water");
+  assert.equal(resultCellValue("motu_id", {motu_id: "meta_mOTU_v31_12467"}, "en"), "meta_mOTU_v31_12467");
+  assert.equal(translateLabel("【最终结果】宏基因组样本覆盖表", "en"), "[Final result] Metagenome sample coverage table");
+  assert.equal(
+    warningMessage({ code: "pacific_profile_missing", message: "已排除丰度数据缺失的样本。" }, "en"),
+    "Samples with missing abundance profiles were excluded.",
+  );
+  const question = "比较 Tara Pacific 外海、礁区和珊瑚周边海水中平均相对丰度最高的 3 个微生物类群。";
+  assert.match(translateSuggestionQuestion(question, "en"), /^Compare the top 3 microbial taxa/);
 });

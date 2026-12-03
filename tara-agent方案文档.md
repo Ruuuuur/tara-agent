@@ -1,6 +1,8 @@
 # Tara Agent 方案文档
 
-> 跨航次元数据：将 Oceans 与 Pacific 的共享样本查询接入现有聊天路由、单步和多步工具、结果表及统一 Trace，移除独立页面。保留只读 MCP 和认证的 REST 查询；远程计算按航次快照版本校验。源表映射、分航次样本和站点计数、筛选排除及版本来源由后端生成。离线不可变快照经核验后激活，同一流程支持 Coral 持续导入及回退。当前比较采样覆盖；Pacific 的测序分析和 Coral 真实数据尚未接入。配置和口径见 deploy/EXPEDITIONS.md。
+> Tara Pacific 微生物群落：在跨航次快照中可选加入作者发布的 mOTU 相对丰度。用 BioSample 与 Pacific 采样档案关联。沿用聊天、MCP、数据目录及 Trace，按生境汇总等权平均相对丰度和检出率。记录丰度缺失与 mOTU 分类标签覆盖，区分 Oceans 18S 和 MATOU 功能信号。运行时使用经过摘要校验的 Parquet，旧快照可回退。见 deploy/EXPEDITIONS.md。
+
+> 跨航次元数据：将 Oceans 与 Pacific 的共享样本查询接入现有聊天路由、单步和多步工具、结果表及统一 Trace，移除独立页面。保留只读 MCP 和认证的 REST 查询；远程计算按航次快照版本校验。源表映射、分航次样本和站点计数、筛选排除及版本来源由后端生成。离线不可变快照经核验后激活，同一流程支持 Coral 持续导入及回退。采样档案用于比较采样覆盖；Coral 真实数据尚未接入。配置和口径见 deploy/EXPEDITIONS.md。
 
 > 2026-11-12 公网 MCP 匿名接入：按维护者明确要求停用 Bearer 认证，生产显式设定 TARA_MCP_AUTH_MODE=none，不读取或挂载注册表，客户端只需填写 HTTPS /mcp 地址。保持七个核心只读工具、来源、Host/Origin 与 64 KiB 请求限制；匿名请求共用每分钟60次总限额及两个POST并发槽，任意Authorization或转发头均不能绕过。保留显式 Bearer 配置供回退且缺注册表不降级；本条替代此前当前生产必须令牌的描述，网站账号和数据权限不变。
 

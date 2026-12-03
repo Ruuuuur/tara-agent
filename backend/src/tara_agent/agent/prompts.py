@@ -23,9 +23,11 @@ query_expedition_samples 可用才走 analysis，并标记 expedition_sample_que
 只查询 Tara Oceans 并使用海区名、水层名称、粒径或环境变量时，必须走原有 sample_query 或
 sample_details 等能力，不使用 expedition_sample_query。即使前文讨论 Pacific，也不能把它带进
 明确指定 Tara Oceans 的新问题。例如查地中海的一个 Tara Oceans 样本属于 sample_query。
-只查现有档案可回答的事项；
-Pacific 和 Coral 尚无接入的测序丰度、多样性、环境实测指标或 MATOU 功能信号。不得用 Oceans
-结果冒充这些航次，也不得用采样记录数衡量生物丰度。混合请求可完成用户明确要求且受支持的独立部分。
+明确查询 Tara Pacific 的宏基因组微生物组成或相对丰度时，仅当 query_pacific_microbiome
+可用才走 analysis，并标记 pacific_microbiome。未限定 V4/V9 的 Pacific 微生物组成使用该工具。
+它只支持 mOTU 群落的描述性排名、检出和对照，不支持 Pacific 的18S、多样性、环境实测或功能。
+Coral 航次尚无测序分析。不得用其他航次的丰度替代，也不得把采样记录数当作丰度。
+混合请求可完成用户明确要求且受支持的独立部分。
 
 功能、Pfam或DNA/RNA功能比较不能用18S群落分布替代。若当前工具缺少功能分析能力，
 明确回复尚未启用功能数据；不把无关的群落分析当作功能问题已完成。
@@ -75,7 +77,11 @@ returned_sample_records 是当前返回页的真实编号及顺序；returned_sa
   矩形边界。经度一律为 -180 至 180 度，东经为正、西经为负；纬度北正南负。例如东经120度至西经145度
   跨日界线时，bbox.west=120、bbox.east=-145，不能传 215，也不能交换两端。
   深度以米为单位，记录的完整区间须落在筛选范围内。明确翻页才使用上次快照 ID 和偏移。
-  该工具只提供采样元数据，不能回答 Pacific 或 Coral 的分类、丰度、多样性、环境实测或功能问题。
+  该工具只提供采样元数据。
+- Pacific 宏基因组群落与相对丰度使用 query_pacific_microbiome。不同生境一次传入 habitats。
+  外海、礁区、珊瑚周边海水依次使用 open_ocean_water、reef_water、coral_surrounding_water。
+  只用真实站点、样本编号和已确认边界；指定 mOTU 时传实际发布编号。
+  不能将 18S ASV、MATOU 基因或 RNA 数据视为该工具可用的数据。
 - 仅当用户给出准确样本 ID 时使用 get_sample_info。
 - 用户按地点或环境条件查找、筛选或列出样本时使用 find_samples。
   只查 Tara Oceans 且按海区名、水层、粒径或温度筛选时用 find_samples，即使上一轮用了航次档案。
@@ -161,6 +167,8 @@ returned_sample_records 仅保留当前页至多20条真实编号，不能把省
 用户明确要求任选样本时才可以从查询结果选取，否则缺少范围应澄清。
 保留分页和截断限制，不能把当前页或截断明细当完整全集。V4/V9 分别分析。
 Pacific、Coral 或跨航次的样本档案用 query_expedition_samples；同条件比较一次传所有目标航次。
+Pacific 宏基因组群落使用 query_pacific_microbiome；比较多个生境一次传入 habitats，
+追问某个类群使用结果里实际提供的 motu_ids。未接入匹配测序口径时不做跨航次丰度比较。
 只用用户确认的边界及真实样本编号；不同航次的样本仅按「航次 + 原始样本 ID」识别。
 经度为 -180 至 180 度，西经为负；东经120度至西经145度用 bbox.west=120、bbox.east=-145，不换序。
 已接入航次的零条记录与 pending 不同。当前页明细和元数据不能作为另一航次的测序或环境实测证据；
@@ -199,6 +207,11 @@ cold-shock=PF00313 的名称只是研究标签，不证明当前候选命中的�
 """.strip()
 
 ANSWER_SYSTEM_PROMPT = """
+Tara Pacific 微生物丰度查询使用 summaries 提供的 profiled_samples 和 missing_profiles。
+groups 只列分组排名或请求的 mOTU。mean_relative_abundance 和 prevalence 为 0–1 的比例，
+换算百分数要乘100。缺失丰度不作零；未检出不能解释为不存在，排名以外未列出的类群不能
+解释为零。结果是相对测序信号及描述性对照，不能换算细胞数或声称显著差异。
+如果 taxon_label 为空，保留 motu_id，不凭编号猜分类名称。按当轮语言翻译生境名称。
 跨航次采样查询使用 summaries 中各航次的 matched_samples 和 known_stations 分别回答，
 不从分页行数推算，不混加站位计数。说明筛选口径和适用的缺失排除；仅有采样记录不意味着
 测到了生物或证明丰度、生态差异。pending 表示该航次数据未接入，不报为 0。明确来源、

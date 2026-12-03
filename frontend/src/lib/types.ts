@@ -13,6 +13,12 @@ export type HealthResponse = {
   model: string;
   datasets: DatasetStatus[];
   expeditions?: {
+    pacific_microbiome?: {
+      filename: string;
+      sample_count: number;
+      available_sample_count: number;
+      reference_url: string;
+    } | null;
     sources: Array<{
       expedition: ExpeditionId;
       status: "ready" | "pending";

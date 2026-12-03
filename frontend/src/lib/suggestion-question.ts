@@ -15,6 +15,7 @@ const environmentLabels: Record<string, string> = {
 
 // 只翻译应用生成的完整问题模板；捕获的数据值、样本编号和科学口径保持原样。
 const rules: QuestionRule[] = [
+  [/^比较 Tara Pacific 外海、礁区和珊瑚周边海水中平均相对丰度最高的 3 个微生物类群。$/, () => "Compare the top 3 microbial taxa by mean relative abundance in Tara Pacific open ocean, reef, and coral-surrounding water."],
   [/^(.+?) 中收录了哪些 Tara 样本？$/, (region) => `Which Tara samples are available in ${region}?`],
   [/^有哪些 (.+?) 水层的样本可用于分析？$/, (depth) => `Which samples from the ${depth} layer are available for analysis?`],
   [/^筛选粒径范围为 (.+?) 的样本$/, (size) => `Find samples with a size fraction of ${size}.`],

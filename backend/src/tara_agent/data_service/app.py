@@ -16,7 +16,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
 from tara_agent.agent.gateway import AgentToolError, MCPToolGateway
-from tara_agent.agent.models import MATOU_TOOLS, ToolDefinition, ToolName
+from tara_agent.agent.models import EXPEDITION_TOOLS, MATOU_TOOLS, ToolDefinition, ToolName
 from tara_agent.agent.suggestions import QuestionSuggestionService
 from tara_agent.api.schemas import QuestionSuggestionListResponse, QuestionSuggestionResponse
 from tara_agent.config import Settings
@@ -200,7 +200,7 @@ def create_app(
             or request.expected_generation != reader.manifest.generation
         ):
             raise HTTPException(status_code=409, detail="代码或数据版本不匹配，拒绝执行")
-        if request.tool_name is ToolName.QUERY_EXPEDITION_SAMPLES and (
+        if request.tool_name in EXPEDITION_TOOLS and (
             expedition_snapshot is None
             or request.expected_expedition_snapshot_id != expedition_snapshot.snapshot_id
         ):

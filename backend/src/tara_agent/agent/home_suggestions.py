@@ -76,6 +76,14 @@ class HomeSuggestionService:
         core = await self.source.get_batch(limit=8, exclude_ids=excluded)
         candidates = [describe_core_question(item) for item in core]
         tools = {tool.name for tool in await self.gateway.list_tools()}
+        if ToolName.QUERY_PACIFIC_MICROBIOME in tools:
+            candidates.append(HomeQuestion(
+                "pacific-microbiome-water",
+                "微生物群落比较",
+                "比较 Tara Pacific 外海、礁区和珊瑚周边海水中平均相对丰度最高的 3 个微生物类群。",
+                "statistical_analysis",
+                ("pacific_microbiome", "tara_pacific_samples"),
+            ))
         if self.multi_step_available:
             candidates.extend(self._core_multistep_questions(candidates, tools))
         if {ToolName.FIND_FUNCTION_SAMPLES, ToolName.FUNCTION_PROFILE} <= tools:

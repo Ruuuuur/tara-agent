@@ -37,8 +37,7 @@ class BoundingBox(Contract):
         return self
 
 
-class ExpeditionQuery(Contract):
-    expeditions: list[Expedition] | None = Field(default=None, min_length=1, max_length=3)
+class ExpeditionFilters(Contract):
     sample_ids: list[SampleID] | None = Field(default=None, min_length=1, max_length=100)
     media: list[Medium] | None = Field(default=None, min_length=1, max_length=len(Medium))
     date_from: date | None = None
@@ -53,11 +52,9 @@ class ExpeditionQuery(Contract):
     depth_min_m: Depth | None = None
     depth_max_m: Depth | None = None
     snapshot_id: str | None = Field(default=None, pattern=f"^{SNAPSHOT_ID}$")
-    offset: int = Field(default=0, ge=0, le=2_147_483_647)
-    limit: int = Field(default=25, ge=1, le=100)
 
     @model_validator(mode="after")
-    def ordered_bounds(self) -> "ExpeditionQuery":
+    def ordered_bounds(self) -> "ExpeditionFilters":
         if self.date_from and self.date_to and self.date_from > self.date_to:
             raise ValueError("date_from must not exceed date_to")
         if (
@@ -67,6 +64,12 @@ class ExpeditionQuery(Contract):
         ):
             raise ValueError("depth_min_m must not exceed depth_max_m")
         return self
+
+
+class ExpeditionQuery(ExpeditionFilters):
+    expeditions: list[Expedition] | None = Field(default=None, min_length=1, max_length=3)
+    offset: int = Field(default=0, ge=0, le=2_147_483_647)
+    limit: int = Field(default=25, ge=1, le=100)
 
 
 class MissingExclusions(Contract):
@@ -97,7 +100,7 @@ class ExpeditionSnapshotChanged(ValueError):
     pass
 
 
-def predicates(query: ExpeditionQuery) -> dict[str, pl.Expr]:
+def predicates(query: ExpeditionFilters) -> dict[str, pl.Expr]:
     conditions = {}
     if query.bbox is not None:
         west, east = query.bbox.west, query.bbox.east

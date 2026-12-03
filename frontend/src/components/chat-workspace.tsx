@@ -822,6 +822,10 @@ function DisclosureSection({ className = "", icon, title, meta, children }: Disc
 
 function warningTitle(code: string): string {
   const titles: Record<string, string> = {
+    pacific_profile_interpretation: "指标解释",
+    pacific_profile_missing: "样本覆盖范围",
+    pacific_motu_unknown: "匹配结果",
+    pacific_motu_labels: "结果解释",
     sampling_design_differs: "样本覆盖范围",
     expedition_pending: "样本覆盖范围",
     analysis_incomplete: "分析部分完成",

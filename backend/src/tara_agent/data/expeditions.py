@@ -11,6 +11,7 @@ from typing import Literal
 import polars as pl
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
+from tara_agent.data.pacific_profiles import PACIFIC_PROFILE_SCHEMAS
 from tara_agent.data.read_manifest import sha256
 
 SCHEMA_VERSION = 1
@@ -98,9 +99,31 @@ class SnapshotEntry(Contract):
     parquet_sha256: str = Field(pattern=SHA256)
 
 
+class PacificProfileSource(SourceVersion):
+    available_sample_count: int = Field(ge=0)
+    files: dict[str, str]
+    artifacts: dict[str, str]
+
+    @model_validator(mode="after")
+    def validate_files(self) -> "PacificProfileSource":
+        if self.available_sample_count > self.sample_count:
+            raise ValueError("Pacific profile coverage exceeds sample count")
+        if self.files.get(self.filename) != self.sha256:
+            raise ValueError("Pacific profile checksum is missing from the source files")
+        if self.artifacts.keys() != PACIFIC_PROFILE_SCHEMAS.keys() or any(
+            not re.fullmatch(SHA256, digest)
+            for digest in (*self.files.values(), *self.artifacts.values())
+        ):
+            raise ValueError("invalid Pacific profile file manifest")
+        if any(Path(name).name != name for name in self.files):
+            raise ValueError("Pacific profile source files must be basenames")
+        return self
+
+
 class SnapshotManifest(Contract):
     schema_version: Literal[1] = SCHEMA_VERSION
     sources: dict[Expedition, SnapshotEntry]
+    pacific_microbiome: PacificProfileSource | None = None
 
     @model_validator(mode="after")
     def baseline_sources(self) -> "SnapshotManifest":
@@ -111,7 +134,9 @@ class SnapshotManifest(Contract):
 
     @property
     def snapshot_id(self) -> str:
-        canonical = json.dumps(self.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+        canonical = json.dumps(
+            self.model_dump(mode="json", exclude_none=True), sort_keys=True, separators=(",", ":")
+        )
         return "exp-" + hashlib.sha256(canonical.encode()).hexdigest()[:24]
 
 
@@ -124,6 +149,7 @@ class CatalogSource(Contract):
 class ExpeditionCatalog(Contract):
     snapshot_id: str | None = None
     sources: list[CatalogSource]
+    pacific_microbiome: PacificProfileSource | None = None
 
 
 def contained_path(root: Path, name: str) -> Path:
@@ -174,9 +200,20 @@ class ExpeditionSnapshot:
             if entry.redistributable:
                 self.paths[expedition] = path
 
+        self.pacific_profile_paths: dict[str, Path] = {}
+        if (profiles := self.manifest.pacific_microbiome) is not None:
+            for key, schema in PACIFIC_PROFILE_SCHEMAS.items():
+                path = contained_path(self.directory, f"pacific_microbiome_{key}.parquet")
+                if sha256(path) != profiles.artifacts[key]:
+                    raise ValueError(f"Pacific profile artifact checksum mismatch: {key}")
+                if pl.scan_parquet(path).collect_schema() != pl.Schema(schema):
+                    raise ValueError(f"invalid Pacific profile artifact schema: {key}")
+                self.pacific_profile_paths[key] = path
+
     def catalog(self) -> ExpeditionCatalog:
         return ExpeditionCatalog(
             snapshot_id=self.snapshot_id,
+            pacific_microbiome=self.manifest.pacific_microbiome,
             sources=[
                 CatalogSource(
                     expedition=expedition,

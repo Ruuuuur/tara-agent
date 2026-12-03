@@ -3,6 +3,22 @@ import type { ResultWarning } from "./types";
 
 // 只翻译已知代码对应的完整应用提示，避免改写科学数据和未知诊断。
 const messages: Record<string, [string, string]> = {
+  pacific_profile_interpretation: [
+    "按样本等权汇总相对测序信号。均值和检出率以具有可用丰度的样本数为分母。未分配信号不参加类群排名，保留原始比例。",
+    "Relative sequencing signals are averaged across samples with usable profiles. Unassigned signal is omitted from the rankings and the published proportions are retained.",
+  ],
+  pacific_profile_missing: [
+    "已排除丰度数据缺失的样本。",
+    "Samples with missing abundance profiles were excluded.",
+  ],
+  pacific_motu_unknown: [
+    "部分指定的 mOTU 编号在此数据版本中找不到。",
+    "Some requested mOTU IDs are absent from this data release.",
+  ],
+  pacific_motu_labels: [
+    "部分 mOTU 仅显示来源编号，发布的 RMD 分类映射未提供可用名称。",
+    "Some mOTUs are shown by identifier because the published RMD taxonomy has no usable name for them.",
+  ],
   sampling_design_differs: [
     "统计仅描述目录中的样本记录和已知站点。各航次的采样设计不同。",
     "Counts describe only catalog records and known sites. Sampling designs differ between expeditions.",

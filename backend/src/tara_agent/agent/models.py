@@ -14,6 +14,7 @@ from tara_agent.domain.contracts import ResultWarning
 
 class ToolName(StrEnum):
     QUERY_EXPEDITION_SAMPLES = "query_expedition_samples"
+    QUERY_PACIFIC_MICROBIOME = "query_pacific_microbiome"
     FIND_SAMPLES = "find_samples"
     GET_SAMPLE_INFO = "get_sample_info"
     FIND_TAXA = "find_taxa"
@@ -43,7 +44,8 @@ MATOU_TOOLS = frozenset(
         ToolName.RAW_READ_STUDY,
     }
 )
-CORE_TOOLS = frozenset(ToolName) - MATOU_TOOLS - {ToolName.QUERY_EXPEDITION_SAMPLES}
+EXPEDITION_TOOLS = frozenset({ToolName.QUERY_EXPEDITION_SAMPLES, ToolName.QUERY_PACIFIC_MICROBIOME})
+CORE_TOOLS = frozenset(ToolName) - MATOU_TOOLS - EXPEDITION_TOOLS
 
 
 class ToolDefinition(BaseModel):
@@ -113,6 +115,7 @@ class RouteKind(StrEnum):
 
 class AnalysisCapability(StrEnum):
     EXPEDITION_SAMPLE_QUERY = "expedition_sample_query"
+    PACIFIC_MICROBIOME = "pacific_microbiome"
     SAMPLE_QUERY = "sample_query"
     SAMPLE_DETAILS = "sample_details"
     TAXON_QUERY = "taxon_query"

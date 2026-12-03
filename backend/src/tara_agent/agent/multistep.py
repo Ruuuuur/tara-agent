@@ -46,6 +46,7 @@ from tara_agent.analysis.models import (
     FindTaxaResult,
     SampleInfoResult,
 )
+from tara_agent.analysis.pacific_microbiome import PacificMicrobiomeQuery, PacificMicrobiomeResult
 from tara_agent.analysis.read_models import ReadStudyQuery, ReadStudyResult
 
 
@@ -121,6 +122,7 @@ class AnalysisLimits(BaseModel):
 
 QUERY_MODELS = {
     ToolName.QUERY_EXPEDITION_SAMPLES: ExpeditionQuery,
+    ToolName.QUERY_PACIFIC_MICROBIOME: PacificMicrobiomeQuery,
     ToolName.RAW_READ_STUDY: ReadStudyQuery,
     ToolName.COMMUNITY_ANALYSIS: CommunityQuery,
     ToolName.FUNCTION_ENVIRONMENT: FunctionEnvironmentQuery,
@@ -175,6 +177,7 @@ def completion_issue(goals: list[str], checks: list[GoalCheck], steps: list[dict
 
 RESULT_MODELS = {
     ToolName.QUERY_EXPEDITION_SAMPLES: ExpeditionResult,
+    ToolName.QUERY_PACIFIC_MICROBIOME: PacificMicrobiomeResult,
     ToolName.RAW_READ_STUDY: ReadStudyResult,
     ToolName.COMMUNITY_ANALYSIS: CommunityResult,
     ToolName.FUNCTION_ENVIRONMENT: FunctionEnvironmentResult,

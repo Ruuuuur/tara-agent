@@ -74,8 +74,14 @@ CAPABILITY_PROFILE = {
             "required_tools": ["query_expedition_samples"],
             "description": (
                 "Tara Oceans 与 Tara Pacific 的采样档案及已知站点，支持经纬度、深度、日期、介质、"
-                "确切原始样本编号的筛选与分航次比较。Coral 只有查询结果显示 ready 才可用；"
-                "Pacific 与 Coral 目前没有接入丰度、多样性、实测环境变量或功能信号分析。"
+                "确切原始样本编号的筛选与分航次比较。Coral 只有查询结果显示 ready 才可用。"
+            ),
+        },
+        {
+            "required_tools": ["query_pacific_microbiome"],
+            "description": (
+                "按站点、时间、深度、经纬度和生境筛选 Tara Pacific 宏基因组样本，"
+                "比较公开 mOTU 的平均相对丰度和检出率。仅提供描述性群落统计。"
             ),
         },
         {
@@ -124,21 +130,22 @@ CAPABILITY_PROFILE = {
     ],
 }
 
-ROUTER_PROMPT_RESOURCE = _resource("prompt.request_router", "1.12.2", ROUTER_SYSTEM_PROMPT)
-PLANNER_PROMPT_RESOURCE = _resource("prompt.tool_planner", "1.14.1", PLANNER_SYSTEM_PROMPT)
-ANSWER_PROMPT_RESOURCE = _resource("prompt.analysis_answer", "1.12.0", ANSWER_SYSTEM_PROMPT)
+ROUTER_PROMPT_RESOURCE = _resource("prompt.request_router", "1.13.0", ROUTER_SYSTEM_PROMPT)
+PLANNER_PROMPT_RESOURCE = _resource("prompt.tool_planner", "1.15.0", PLANNER_SYSTEM_PROMPT)
+ANSWER_PROMPT_RESOURCE = _resource("prompt.analysis_answer", "1.13.0", ANSWER_SYSTEM_PROMPT)
 SELECTOR_PROMPT_RESOURCE = _resource(
     "prompt.workflow_selector", "1.5.0", WORKFLOW_SELECTOR_SYSTEM_PROMPT
 )
 MULTI_PLANNER_PROMPT_RESOURCE = _resource(
-    "prompt.multi_step_planner", "1.10.1", MULTI_STEP_SYSTEM_PROMPT
+    "prompt.multi_step_planner", "1.11.0", MULTI_STEP_SYSTEM_PROMPT
 )
-CAPABILITY_RESOURCE = _resource("capability.tara_agent", "1.9.0", CAPABILITY_PROFILE)
+CAPABILITY_RESOURCE = _resource("capability.tara_agent", "1.10.0", CAPABILITY_PROFILE)
 WORKFLOW_RESOURCE = _resource(
     "workflow.tara_agent_request",
-    "1.8.0",
+    "1.9.0",
     "route -> analysis[select_workflow -> single(understand -> execute -> answer) | "
     "multi(plan -> execute -> plan, finish/clarify/stop -> answer)] | respond; "
+    "expedition tools honor routed capabilities; "
     "multi defaults: 6 tool calls, 8 planning turns, 240 seconds, no identical calls; "
     "pre-execution contract feedback: at most 2 corrections; "
     "route and structured workflow decisions: at most 1 format correction "

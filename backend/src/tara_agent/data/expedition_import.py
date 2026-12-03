@@ -24,6 +24,7 @@ from tara_agent.data.expeditions import (
     SnapshotManifest,
     SourceVersion,
 )
+from tara_agent.data.pacific_profile_import import prepare_profiles
 from tara_agent.data.read_manifest import sha256
 from tara_agent.data.reader import ProcessedDataReader
 
@@ -222,6 +223,7 @@ def prepare(
     oceans_dir: Path,
     pacific_file: Path,
     coral: tuple[Path, str, str, bool] | None = None,
+    pacific_profiles: Path | None = None,
 ) -> str:
     with pacific_file.open("rb") as stream:
         if (
@@ -273,15 +275,27 @@ def prepare(
                 mapping="coral-normalized-tsv-v1",
                 redistributable=redistributable,
             )
-        manifest = SnapshotManifest(sources=sources)
+        profiles = None
+        if pacific_profiles is not None:
+            accession_column = "sample-id_biosamples"
+            provenance: dict[str, str] = {}
+            ambiguous: set[str] = set()
+            for row in read_tsv(pacific_file, (accession_column, PACIFIC_COLUMNS["sample_id"])):
+                if accession := present(row[accession_column]):
+                    if accession in provenance:
+                        ambiguous.add(accession)
+                    provenance[accession] = row[PACIFIC_COLUMNS["sample_id"]].strip()
+            for accession in ambiguous:
+                del provenance[accession]
+            profiles = prepare_profiles(pacific_profiles, staging, provenance)
+        manifest = SnapshotManifest(sources=sources, pacific_microbiome=profiles)
         # 在暂存区完整验证后再发布不可变目录。不覆盖同版本的已有快照。
         candidate = staging / manifest.snapshot_id
         candidate.mkdir()
-        for expedition in sources:
-            name = f"{expedition}.parquet"
-            (staging / name).rename(candidate / name)
+        for artifact in staging.glob("*.parquet"):
+            artifact.rename(candidate / artifact.name)
         (candidate / "manifest.json").write_text(
-            manifest.model_dump_json(indent=2) + "\n", encoding="utf-8"
+            manifest.model_dump_json(indent=2, exclude_none=True) + "\n", encoding="utf-8"
         )
         ExpeditionSnapshot(staging, manifest.snapshot_id)
         destination = root / manifest.snapshot_id
@@ -316,6 +330,7 @@ def main() -> int:
     setup = commands.add_parser("prepare")
     setup.add_argument("--oceans-dir", type=Path, required=True)
     setup.add_argument("--pacific-file", type=Path, required=True)
+    setup.add_argument("--pacific-profiles", type=Path)
     setup.add_argument("--coral-file", type=Path)
     setup.add_argument("--coral-source-url")
     setup.add_argument("--coral-version")
@@ -333,6 +348,7 @@ def main() -> int:
                 args.oceans_dir,
                 args.pacific_file,
                 (*coral, args.coral_redistributable) if all(coral) else None,
+                args.pacific_profiles,
             )
             snapshot = ExpeditionSnapshot(args.root, snapshot_id)
         elif args.command == "activate":

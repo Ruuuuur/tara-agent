@@ -8,7 +8,7 @@ import httpx
 from pydantic import ValidationError
 
 from tara_agent.agent.gateway import AgentToolError
-from tara_agent.agent.models import MATOU_TOOLS, ToolDefinition, ToolName
+from tara_agent.agent.models import EXPEDITION_TOOLS, MATOU_TOOLS, ToolDefinition, ToolName
 from tara_agent.api.schemas import QuestionSuggestionListResponse, QuestionSuggestionResponse
 from tara_agent.config import Settings
 from tara_agent.data_service.app import (
@@ -116,7 +116,7 @@ class RemoteToolGateway:
         status = await self.get_status()
         if tool_name in MATOU_TOOLS and status.matou is None:
             raise AgentToolError("远程数据服务尚未启用 MATOU 功能数据")
-        if tool_name is ToolName.QUERY_EXPEDITION_SAMPLES and status.expedition_snapshot_id is None:
+        if tool_name in EXPEDITION_TOOLS and status.expedition_snapshot_id is None:
             raise AgentToolError("远程数据服务尚未启用跨航次采样档案")
         request = DataToolRequest(
             tool_name=tool_name,
@@ -140,7 +140,7 @@ class RemoteToolGateway:
             ),
             expected_expedition_snapshot_id=(
                 status.expedition_snapshot_id
-                if tool_name is ToolName.QUERY_EXPEDITION_SAMPLES
+                if tool_name in EXPEDITION_TOOLS
                 else None
             ),
         )

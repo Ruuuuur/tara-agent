@@ -138,7 +138,9 @@ export function findTables(result: Record<string, unknown>, sources: string[] = 
     });
   }
   const tables: ResultRows[] = [];
-  const expeditionQuery = typeof result.snapshot_id === "string" && Array.isArray(result.summaries);
+  const pacificMicrobiome = result.method_version === "pacific-motu-profiles-v1";
+  const expeditionQuery = !pacificMicrobiome && typeof result.snapshot_id === "string"
+    && Array.isArray(result.summaries);
   const summary = artifactSummary(result, sources);
   const includedKeys = new Set<string>();
   const present = (rows: ResultRows[]) => rows.map((table) => {
@@ -174,7 +176,9 @@ export function findTables(result: Record<string, unknown>, sources: string[] = 
               : label;
       const title = expeditionQuery && key === "summaries" ? "分航次采样统计"
         : expeditionQuery && key === "items" ? "本次返回的样本记录"
-          : key === "groups" && result.method_version === "community-study-v1" ? "群落相对丰度、Shannon与exp(Shannon)汇总" : tableLabel;
+          : pacificMicrobiome && key === "summaries" ? "宏基因组样本覆盖"
+            : pacificMicrobiome && key === "groups" ? "分生境微生物相对丰度"
+              : key === "groups" && result.method_version === "community-study-v1" ? "群落相对丰度、Shannon与exp(Shannon)汇总" : tableLabel;
       const rows = expeditionQuery && key === "summaries" ? value.map((row) => {
         const source = isRecord(row.source) ? row.source : {};
         const missing = isRecord(row.excluded_missing) ? row.excluded_missing : {};
@@ -258,6 +262,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function humanize(value: string): string {
   const labels: Record<string, string> = {
+    habitat: "生境", motu_id: "mOTU 编号", profiled_samples: "有可用丰度的样本数",
+    missing_profiles: "缺失丰度的样本数", detected_samples: "检出样本数", prevalence: "检出率",
     expedition: "航次", expedition_status: "数据状态", matched_samples: "匹配样本记录",
     known_stations: "已知站点", date_from: "最早采样日期", date_to: "最晚采样日期",
     excluded_missing_total: "因缺失排除的记录", dataset_version: "数据版本", reference_url: "来源链接",
@@ -321,6 +327,9 @@ function formatCell(column: string, value: unknown, t: (text: string) => string)
   }
   if (column === "member_accessions" && Array.isArray(value)) {
     return <details><summary>{value.length} {t("个 Pfam")}</summary><pre>{value.join(" · ")}</pre></details>;
+  }
+  if (typeof value === "number" && column === "prevalence") {
+    return `${(value * 100).toPrecision(5)}%`;
   }
   if (typeof value === "number" && ["relative_contribution", "mean_sample_relative_signal",
     "reference_contribution", "allocation_fraction", "mapped_signal_fraction", "relative_signal",

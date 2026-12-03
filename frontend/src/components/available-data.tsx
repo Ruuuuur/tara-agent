@@ -52,7 +52,8 @@ export function AvailableData() {
       ? [{ expedition, ...source }] : []
   ));
   const matou = health?.matou;
-  const count = core.length + expeditions.length + (matou ? 4 : 0);
+  const pacificMicrobiome = health?.expeditions?.pacific_microbiome;
+  const count = core.length + expeditions.length + (pacificMicrobiome ? 1 : 0) + (matou ? 4 : 0);
 
   return (
     <details className="available-data">
@@ -76,6 +77,16 @@ export function AvailableData() {
             <small>{filename} · {t("{0} 条样本记录", [sample_count.toLocaleString(language)])}</small>
           </div>
         ))}
+        {pacificMicrobiome ? (
+          <div className="available-data-item">
+            <span>{t("Tara Pacific 微生物群落")}</span>
+            <p>{t("珊瑚和海水样本的宏基因组微生物相对丰度，可按生境和采样条件查询。")}</p>
+            <small>{pacificMicrobiome.filename} · {t("{0} / {1} 个样本有可用丰度", [
+              pacificMicrobiome.available_sample_count.toLocaleString(language),
+              pacificMicrobiome.sample_count.toLocaleString(language),
+            ])}</small>
+          </div>
+        ) : null}
         {matou ? (
           <>
             <p className="available-data-group">{matou.dataset_version} · {matou.taxon}</p>

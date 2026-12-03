@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from tara_agent.agent.context import build_answer_model_input
 from tara_agent.agent.conversation import conversation_context_payload
 from tara_agent.agent.models import (
+    EXPEDITION_TOOLS,
     AnalysisCapability,
     AnswerLanguage,
     ConversationContext,
@@ -20,7 +21,6 @@ from tara_agent.agent.models import (
     ModelUsage,
     RouteDecision,
     ToolDefinition,
-    ToolName,
     ToolPlan,
 )
 from tara_agent.agent.multistep import (
@@ -210,7 +210,7 @@ class DeepSeekChatModel:
                 )
             except (TypeError, ValueError) as exc:
                 raise AgentModelError("DeepSeek returned an invalid tool plan") from exc
-            if plan.tool_name is not ToolName.QUERY_EXPEDITION_SAMPLES:
+            if plan.tool_name not in EXPEDITION_TOOLS:
                 return plan
             issues = argument_issues(allowed[name], plan.arguments)
             if not issues:

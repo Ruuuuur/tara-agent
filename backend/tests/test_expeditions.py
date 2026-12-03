@@ -1,11 +1,14 @@
 """跨航次数据的来源规则、版本切换与网页/MCP 共用契约。"""
 
 import csv
+import gzip
 import hashlib
 import json
+import shutil
 from uuid import uuid4
 
 import httpx
+import polars as pl
 import pytest
 from starlette.testclient import TestClient
 
@@ -16,11 +19,23 @@ from tara_agent.analysis.expedition_samples import (
     ExpeditionQuery,
     query_expedition_samples,
 )
+from tara_agent.analysis.pacific_microbiome import (
+    PacificMicrobiomeQuery,
+    query_pacific_microbiome,
+)
 from tara_agent.api.app import create_app
 from tara_agent.config import Settings
 from tara_agent.data import expedition_import
 from tara_agent.data.expedition_import import PACIFIC_COLUMNS, activate, prepare
-from tara_agent.data.expeditions import SAMPLE_SCHEMA, Expedition, ExpeditionSnapshot
+from tara_agent.data.expeditions import (
+    SAMPLE_SCHEMA,
+    Expedition,
+    ExpeditionSnapshot,
+    PacificProfileSource,
+)
+from tara_agent.data.pacific_profile_import import PROFILE, _profile_rows
+from tara_agent.data.pacific_profiles import PACIFIC_PROFILE_SCHEMAS
+from tara_agent.data.read_manifest import sha256
 from tara_agent.data_service.app import create_app as create_data_service
 from tara_agent.mcp.http import HTTPSettings, build_app
 from tara_agent.mcp.transport import CATALOG_URI
@@ -430,3 +445,158 @@ def test_multistep_chat_keeps_pacific_catalog_and_oceans_abundance_separate(data
     assert "TARA-PACIFIC_samples-provenance_20220131d.tsv" not in (
         oceans["result"]["metadata"]["provenance"]["source_datasets"]
     )
+
+
+@pytest.fixture
+def pacific_profiles(dataset):
+    root, baseline, _ = dataset
+    original = ExpeditionSnapshot(root, baseline)
+    staging = root / ".test-profiles"
+    shutil.copytree(original.directory, staging)
+    values = {
+        "samples": [
+            ("TARA_TEST_001", "SAMEA01", "open_ocean_water", True),
+            ("p-2", "SAMEA02", "open_ocean_water", True),
+            ("p-5", "SAMEA05", "stony_coral", False),
+        ],
+        "units": [("motu-a", "Genus A"), ("motu-b", None), ("unassigned", None)],
+        "abundance": [
+            ("TARA_TEST_001", "motu-a", 0.2),
+            ("TARA_TEST_001", "unassigned", 0.8),
+            ("p-2", "motu-b", 0.1),
+            ("p-2", "unassigned", 0.9),
+        ],
+    }
+    checksums = {}
+    for name, schema in PACIFIC_PROFILE_SCHEMAS.items():
+        path = staging / f"pacific_microbiome_{name}.parquet"
+        pl.DataFrame(values[name], schema=schema, orient="row").write_parquet(path)
+        checksums[name] = sha256(path)
+    source = PacificProfileSource(
+        version="test",
+        reference_url="https://example.org/pacific",
+        mapping_version="pacific-motu-profiles-v1",
+        filename=PROFILE,
+        sha256="a" * 64,
+        files={PROFILE: "a" * 64},
+        sample_count=3,
+        available_sample_count=2,
+        artifacts=checksums,
+    )
+    manifest = original.manifest.model_copy(update={"pacific_microbiome": source})
+    (staging / "manifest.json").write_text(manifest.model_dump_json())
+    staging.rename(root / manifest.snapshot_id)
+    return activate(root, manifest.snapshot_id), root
+
+
+def test_pacific_profile_reader_preserves_zero_and_rejects_partial_samples(tmp_path):
+    path = tmp_path / "profiles.tsv.gz"
+    header = "motu\tsample\tabd\trelabd\n"
+    first = "a\tx\t1\t0.25\nb\tx\t0\t0\n"
+    with gzip.open(path, "wt") as stream:
+        stream.write(header + first + "a\ty\tNA\tNA\nb\ty\tNA\tNA\na\texternal\t1\t1\n")
+    assert _profile_rows(path, {b"x": "p-x", b"y": "p-y"}, 2) == (
+        {"a", "b"}, {"p-x"}, [("p-x", "a", 0.25)],
+    )
+    with gzip.open(path, "wt") as stream:
+        stream.write(header + first + "a\ty\tNA\tNA\nb\ty\t0\t0\n")
+    with pytest.raises(ValueError, match="incomplete"):
+        _profile_rows(path, {b"x": "p-x", b"y": "p-y"}, 2)
+    with gzip.open(path, "wt") as stream:
+        stream.write(header + first + "b\tx\t0\t0\n")
+    with pytest.raises(ValueError, match="duplicate"):
+        _profile_rows(path, {b"x": "p-x"}, 2)
+
+
+def test_pacific_microbiome_filters_and_rankings(pacific_profiles):
+    snapshot, _ = pacific_profiles
+    result = query_pacific_microbiome(snapshot, PacificMicrobiomeQuery(top_n=1))
+    assert [(r.habitat, r.profiled_samples, r.missing_profiles) for r in result.summaries] == [
+        ("open_ocean_water", 2, 0), ("stony_coral", 0, 1),
+    ]
+    [ranked] = result.groups
+    assert ranked.motu_id == "motu-a" and ranked.detected_samples == 1
+    assert ranked.mean_relative_abundance == pytest.approx(0.1)
+    assert ranked.prevalence == pytest.approx(0.5)
+    assert result.metadata.provenance.excluded_sample_count == 1
+
+    zero = query_pacific_microbiome(snapshot, PacificMicrobiomeQuery(
+        station_ids=["OA001"], date_from="2017-01-03", depth_min_m=4, depth_max_m=5,
+        bbox={"west": 170, "south": -10, "east": -170, "north": 10},
+        motu_ids=["motu-a", "unassigned", "missing-id"],
+    ))
+    assert zero.metadata.provenance.sample_count == 1
+    [row] = zero.groups
+    assert row.detected_samples == row.prevalence == row.mean_relative_abundance == 0
+    assert zero.metadata.warnings[-1].details == {"motu_ids": ["missing-id", "unassigned"]}
+    empty = query_pacific_microbiome(snapshot, PacificMicrobiomeQuery(
+        habitats=["reef_water"], station_ids=["OA001"],
+    ))
+    assert empty.summaries[0].profiled_samples == 0 and empty.groups == []
+
+
+@pytest.mark.parametrize("remote", [False, True])
+def test_pacific_microbiome_is_exposed_in_chat_and_health(
+    pacific_profiles, processed, tmp_path, remote,
+):
+    snapshot, root = pacific_profiles
+
+    class PacificModel:
+        name = "pacific-test-model"
+
+        async def route(self, question, context, tools):
+            return RouteDecision(
+                kind="analysis", rationale="Query Pacific microbial profiles.",
+                capability_requirements=["pacific_microbiome"],
+            )
+
+        async def plan(self, question, context, tools):
+            assert [tool.name for tool in tools] == [ToolName.QUERY_PACIFIC_MICROBIOME]
+            return ToolPlan(
+                tool_name=ToolName.QUERY_PACIFIC_MICROBIOME,
+                arguments={"query": {"habitats": ["open_ocean_water"], "top_n": 1}},
+                rationale="Use the validated profiles.",
+            )
+
+        async def stream_answer(self, question, plan, result, answer_language="zh"):
+            assert result["snapshot_id"] == snapshot.snapshot_id
+            content = "Open ocean results." if answer_language == "en" else "外海查询结果。"
+            yield ModelStreamDelta(kind="answer", content=content)
+
+    settings = Settings(
+        environment="test", processed_data_dir=processed.processed_dir,
+        expeditions_data_dir=root, _env_file=None,
+    )
+    transport = None
+    if remote:
+        token = "test-data-service-token-0123456789abcdef"
+        token_file = tmp_path / "pacific-token.txt"
+        token_file.write_text(token)
+        transport = httpx.ASGITransport(app=create_data_service(settings, token=token))
+        settings = Settings(
+            environment="test", data_service_url="http://127.0.0.1:8008",
+            data_service_token_file=token_file, _env_file=None,
+        )
+    app = create_app(settings, agent_model=PacificModel(), data_service_transport=transport)
+    with TestClient(app) as client:
+        health = client.get("/api/v1/health").raise_for_status().json()
+        assert health["expeditions"]["pacific_microbiome"]["sample_count"] == 3
+        for question, response_text in (
+            ("Compare open ocean microbes in Tara Pacific.", "Open ocean results."),
+            ("查 Tara Pacific 的外海微生物。", "外海查询结果。"),
+        ):
+            reply = client.post(
+                "/api/v1/chat", json={"question": question},
+            ).raise_for_status().json()
+            assert reply["tool"]["name"] == ToolName.QUERY_PACIFIC_MICROBIOME
+            assert reply["result"]["groups"][0]["motu_id"] == "motu-a"
+            assert PROFILE in reply["sources"]
+            assert response_text in reply["answer"]
+
+    local = Settings(environment="test", processed_data_dir=processed.processed_dir, _env_file=None)
+    with TestClient(create_app(local, agent_model=PacificModel())) as client:
+        reply = client.post("/api/v1/chat", json={
+            "question": "Compare open ocean microbes in Tara Pacific."
+        }).raise_for_status().json()
+        assert reply["route"]["kind"] == "unsupported"
+        assert "not enabled" in reply["answer"]

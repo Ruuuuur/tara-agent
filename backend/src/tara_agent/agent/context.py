@@ -106,6 +106,15 @@ def build_result_summary(
             "truncated": len(rows) > 20,
             "note": "仅为当前返回页；不能当作全部样本，省略记录不得猜测编号。",
         }
+    if tool_name is ToolName.QUERY_PACIFIC_MICROBIOME:
+        # 每个生境保留少量排名，避免通用列表截断遗漏后面的整组。
+        grouped: dict[str, list[dict]] = {}
+        for row in result.get("groups", []):
+            grouped.setdefault(row["habitat"], []).append(row)
+        summary["groups"] = [
+            {"habitat": habitat, "total_rows": len(rows), "leading_rows": rows[:5]}
+            for habitat, rows in grouped.items()
+        ]
     if tool_name is ToolName.FIND_TAXA:
         # 分类归属必须给模型真实注释证据；序列和完整明细仍留在界面。
         summary["returned_taxonomy_annotations"] = [

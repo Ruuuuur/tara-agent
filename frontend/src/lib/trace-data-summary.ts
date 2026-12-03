@@ -1,3 +1,4 @@
+import { resultCellValue } from "./result-cell-value";
 import { translateUi, type Language } from "./i18n";
 
 export type DataTag = { label: string; value: string; detail?: string };
@@ -28,6 +29,15 @@ export function summarizeDataFilters(name: string, filters: Record<string, unkno
     add("航次", display);
     if (typeof query.depth_min_m === "number") add("最浅深度（米）", query.depth_min_m);
     if (typeof query.depth_max_m === "number") add("最深深度（米）", query.depth_max_m);
+  }
+  if (name === "query_pacific_microbiome") {
+    add("航次", "Tara Pacific");
+    if (Array.isArray(query.habitats)) {
+      add("生境", query.habitats.map((habitat) => resultCellValue("habitat", { habitat }, language)).join(separator));
+    }
+    if (Array.isArray(query.motu_ids)) add("mOTU 编号", query.motu_ids.join(separator));
+    add("最浅深度（米）", query.depth_min_m);
+    add("最深深度（米）", query.depth_max_m);
   }
   const taxon = query.taxon ?? selection.taxon;
   add("类群", taxon === "Bacillariophyta" ? t("硅藻") : taxon);

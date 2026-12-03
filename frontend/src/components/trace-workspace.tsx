@@ -690,6 +690,7 @@ function spanKindLabel(kind: string): string {
 }
 function toolLabel(name: string): string {
   const labels: Record<string, string> = {
+    query_pacific_microbiome: "查询 Tara Pacific 微生物群落",
     query_expedition_samples: "查询跨航次采样档案",
     compare_function_signals: "比较 MetaG / MetaT 功能信号",
     find_samples: "筛选样本",

@@ -20,6 +20,7 @@ from tara_agent.agent.conversation import (
 )
 from tara_agent.agent.gateway import AgentToolError, ToolGateway
 from tara_agent.agent.models import (
+    EXPEDITION_TOOLS,
     AgentResponse,
     AgentStep,
     AgentStreamEvent,
@@ -729,30 +730,35 @@ class TaraAgent:
             )
             decision = filter_analysis_references(state["context"], decision)
             capabilities = decision.capability_requirements
-            if (
-                decision.kind is RouteKind.ANALYSIS
-                and capabilities == [AnalysisCapability.EXPEDITION_SAMPLE_QUERY]
-            ):
-                # 一旦判定为航次档案查询，旧 Oceans 工具不能替代所请求的数据来源。
-                tools = [tool for tool in tools if tool.name is ToolName.QUERY_EXPEDITION_SAMPLES]
-                if not tools:
-                    message = (
-                        "Expedition sample data are not enabled on this service."
-                        if state["context"].answer_language == "en"
-                        else "当前服务尚未启用跨航次采样档案。"
-                    )
-                    decision = RouteDecision(
-                        kind=RouteKind.UNSUPPORTED, rationale=message, response=message,
-                        usage=decision.usage,
-                    )
-            elif (
-                decision.kind is RouteKind.ANALYSIS
-                and capabilities
-                and AnalysisCapability.EXPEDITION_SAMPLE_QUERY not in capabilities
-            ):
-                # 旧工具能按海区名等字段查询；航次档案不能拿猜测的坐标代替这些条件。
-                tools = [tool for tool in tools
-                         if tool.name is not ToolName.QUERY_EXPEDITION_SAMPLES]
+            routed_tools = {
+                AnalysisCapability.EXPEDITION_SAMPLE_QUERY: ToolName.QUERY_EXPEDITION_SAMPLES,
+                AnalysisCapability.PACIFIC_MICROBIOME: ToolName.QUERY_PACIFIC_MICROBIOME,
+            }
+            if decision.kind is RouteKind.ANALYSIS and capabilities:
+                selected = {tool for capability, tool in routed_tools.items()
+                            if capability in capabilities}
+                if set(capabilities) <= routed_tools.keys():
+                    tools = [tool for tool in tools if tool.name in selected]
+                    if not tools:
+                        pacific = AnalysisCapability.PACIFIC_MICROBIOME in capabilities
+                        messages = (
+                            ("当前服务尚未启用 Tara Pacific 微生物丰度数据。",
+                             "Tara Pacific microbiome profiles are not enabled on this service.")
+                            if pacific else
+                            ("当前服务尚未启用跨航次采样档案。",
+                             "Expedition sample data are not enabled on this service.")
+                        )
+                        message = messages[state["context"].answer_language == "en"]
+                        decision = RouteDecision(
+                            kind=RouteKind.UNSUPPORTED, rationale=message, response=message,
+                            usage=decision.usage,
+                        )
+                else:
+                    # 有多个独立目标时，仅保留路由明确要求的航次工具。
+                    tools = [
+                        tool for tool in tools
+                        if tool.name in selected or tool.name not in EXPEDITION_TOOLS
+                    ]
             observation.finish(
                 ObservationUpdate(
                     output_data=decision.model_dump(mode="json", exclude={"usage"}),
@@ -861,7 +867,7 @@ class TaraAgent:
                 ),
             ) as observation:
                 result = await self.gateway.call(plan.tool_name, plan.arguments)
-                if plan.tool_name is ToolName.QUERY_EXPEDITION_SAMPLES:
+                if plan.tool_name in EXPEDITION_TOOLS:
                     result = validate_result(plan.tool_name, result)
                 observation.finish(_tool_result_details(plan, result))
         step = AgentStep(
@@ -1085,6 +1091,17 @@ def _tool_result_details(plan: ToolPlan, result: dict[str, Any]) -> ObservationU
         sources = [
             {"expedition": summary["expedition"], **summary["source"]}
             for summary in result["summaries"] if summary["source"] is not None
+        ]
+    if plan.tool_name is ToolName.QUERY_PACIFIC_MICROBIOME:
+        filters = {**(filters or {}), "snapshot_id": result["snapshot_id"]}
+        profile = result["source"]
+        sources = [
+            result["sample_source"],
+            *[
+                {"filename": name, "sha256": digest, "version": profile["version"],
+                 "reference_url": profile["reference_url"]}
+                for name, digest in profile["files"].items()
+            ],
         ]
     return ObservationUpdate(
         output_data=result,

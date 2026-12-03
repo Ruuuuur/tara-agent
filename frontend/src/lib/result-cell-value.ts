@@ -1,7 +1,11 @@
 import { translateLabel, translateUi, type Language } from "./i18n";
 import { taxonomyCellValue } from "./taxonomy-label";
 
-const expeditionLabels: Record<string, Record<string, string>> = {
+const categoricalLabels: Record<string, Record<string, string>> = {
+  habitat: {
+    open_ocean_water: "外海海水", reef_water: "礁区海水", coral_surrounding_water: "珊瑚周边海水",
+    stony_coral: "石珊瑚", fire_coral: "火珊瑚", blue_coral: "蓝珊瑚",
+  },
   expedition: { tara_oceans: "Tara Oceans", tara_pacific: "Tara Pacific", tara_coral: "Tara Coral" },
   expedition_status: { ready: "已接入", pending: "待接入" },
   medium: { seawater: "海水", plankton: "浮游生物", coral: "珊瑚", sediment: "沉积物", other: "其他介质" },
@@ -38,9 +42,9 @@ const functionStudyLabels: Record<string, Record<string, string>> = {
 
 export function resultCellValue(column: string, row: Record<string, unknown>, language: Language): unknown {
   const value = taxonomyCellValue(column, row, language);
-  const expedition = expeditionLabels[column];
-  if (typeof value === "string" && Object.hasOwn(expeditionLabels, column) && Object.hasOwn(expedition, value)) {
-    return translateUi(expedition[value], language);
+  const categories = categoricalLabels[column];
+  if (typeof value === "string" && Object.hasOwn(categoricalLabels, column) && Object.hasOwn(categories, value)) {
+    return translateUi(categories[value], language);
   }
   const labels = functionStudyLabels[column];
   if (language === "en" && column === "target" && typeof value === "string" && /^v[49]群落$/i.test(value)) return translateLabel(value, language);
